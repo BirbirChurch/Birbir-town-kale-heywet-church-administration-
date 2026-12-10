@@ -1,0 +1,2198 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  Copy,
+  Download,
+  Edit2,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  Heart,
+  Landmark,
+  PenTool,
+  Plus,
+  Printer,
+  RotateCcw,
+  Save,
+  Search,
+  Trash2,
+  UserCheck,
+  Users,
+  X
+} from 'lucide-react';
+import {
+  ChurchChild,
+  ChurchHRRecord,
+  ChurchMember,
+  DepartmentWorkspaceData,
+  EvangelismMissionaryRecord,
+  OfficialChurchLetterRecord,
+  OfficialLetterFamilyEntry,
+  OfficialLetterIssuerOffice,
+  OfficialLetterSignatoryRole,
+  OfficialLetterSubjectType,
+  OfficialLetterType,
+  OrgUnitId,
+  SpiritualMember
+} from '../types';
+import { CHURCH_ORG_UNITS } from '../constants/churchStructure';
+import { generateUniqueId } from '../utils/idGenerator';
+import { DualDateBadge, DualDateInput } from './DualDate';
+import { formatDualDateText, getTodayIsoDate, gregorianToEthiopian } from '../utils/ethiopianDate';
+import { normalizeAmharicSearchText } from '../utils/amharicSearchAndChapel';
+import {
+  findMatchingChurchMemberForHR,
+  getHRDepartments,
+  getHRRoleTitles,
+  resolveServantChurchFamily,
+  stripEthiopianHonorificTitles
+} from '../utils/hrMemberMatcher';
+import { getHRCategoryLabel, getMissionaryScopeLabel } from '../utils/missionaryHrSync';
+import { PersonAvatarBadge } from './PersonAvatarBadge';
+import {
+  CHURCH_TEACHINGS_PRESETS,
+  exportOfficialLetterToPdf,
+  exportOfficialLetterToWord,
+  generateDefaultLetterParagraphs,
+  getDefaultSubjectLineAm,
+  getOfficialLetterTitleAm,
+  getResolvedLetterParagraphs,
+  ISSUER_OFFICE_LABELS,
+  OFFICIAL_LETTER_TYPE_LABELS,
+  SIGNATORY_ROLE_LABELS,
+  suggestNextLetterNumber
+} from '../utils/letterExport';
+
+interface OfficialLettersPanelProps {
+  currentYear: string;
+  workspaceUnitId: OrgUnitId;
+  letters: OfficialChurchLetterRecord[];
+  onSaveLetters: (next: OfficialChurchLetterRecord[]) => void;
+  hrRecords: ChurchHRRecord[];
+  evangelismMissionaries: EvangelismMissionaryRecord[];
+  churchMembers: ChurchMember[];
+  churchChildren: ChurchChild[];
+  departmentDataMap: { [unitId: string]: DepartmentWorkspaceData };
+  spiritualMembers?: SpiritualMember[];
+  preselectedHRRecord?: ChurchHRRecord | null;
+  onClearPreselectedHR?: () => void;
+}
+
+const getDefaultIssuerOfficeForWorkspace = (
+  unitId: OrgUnitId,
+  subjectType: OfficialLetterSubjectType
+): OfficialLetterIssuerOffice => {
+  if (subjectType === 'servant') {
+    if (unitId === 'admin_finance' || unitId === 'spiritual_council') {
+      return 'joint_spiritual_admin';
+    }
+    if (unitId === 'elders_council') return 'elders_council';
+    return 'joint_spiritual_admin';
+  }
+  if (unitId === 'elders_council') return 'elders_council';
+  return 'spiritual_council';
+};
+
+const computeEstimatedYearsText = (dateStr?: string, currentEthYearStr?: string): string => {
+  if (!dateStr) return '';
+  const trimmed = String(dateStr).trim();
+  const ethMatch = trimmed.match(/\b(19\d{2}|20\d{2})\b/);
+  const targetYear = parseInt(currentEthYearStr || '2019', 10) || 2019;
+  if (ethMatch) {
+    const startYear = parseInt(ethMatch[1], 10);
+    // Distinguish Ethiopian year (<= 2040 approx) vs Gregorian (>= 2010 etc)
+    if (startYear >= 1970 && startYear <= targetYear) {
+      const diff = targetYear - startYear;
+      return diff > 0 ? String(diff) : '1';
+    }
+    if (startYear > 2010 && startYear <= 2035) {
+      const eth = gregorianToEthiopian(startYear, 9, 12);
+      const diff = targetYear - eth.year;
+      return diff > 0 ? String(diff) : '1';
+    }
+  }
+  return '';
+};
+
+export const OfficialLettersPanel: React.FC<OfficialLettersPanelProps> = ({
+  currentYear,
+  workspaceUnitId,
+  letters,
+  onSaveLetters,
+  hrRecords,
+  evangelismMissionaries,
+  churchMembers,
+  churchChildren,
+  departmentDataMap,
+  spiritualMembers = [],
+  preselectedHRRecord,
+  onClearPreselectedHR
+}) => {
+  const [subView, setSubView] = useState<'editor' | 'archive'>('editor');
+  const [editingLetterId, setEditingLetterId] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  // Archive filter state
+  const [archiveSearch, setArchiveSearch] = useState('');
+  const [archiveTypeFilter, setArchiveTypeFilter] = useState<'all' | OfficialLetterType>('all');
+
+  // Picker search state
+  const [subjectSearchQuery, setSubjectSearchQuery] = useState('');
+  const [showSubjectDropdown, setShowSubjectDropdown] = useState(false);
+
+  // Ref for A4 preview PDF snapshot
+  const letterPreviewRef = useRef<HTMLDivElement>(null);
+
+  // Chairperson and Pastor suggestions
+  const chairpersonCandidates = useMemo(() => {
+    const list: { name: string; title: string }[] = [];
+    const seen = new Set<string>();
+    const eldersLeaders = departmentDataMap.elders_council?.leaders || [];
+    eldersLeaders.forEach((l) => {
+      if (l.name && (l.roleTitle?.includes('ሰብሳቢ') || l.roleTitle?.includes('Chair'))) {
+        const key = normalizeAmharicSearchText(l.name);
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push({ name: l.name, title: l.roleTitle || 'የቤተክርስቲያኒቱ ሰብሳቢ' });
+        }
+      }
+    });
+    const eldersMembers = departmentDataMap.elders_council?.members || [];
+    eldersMembers.forEach((m) => {
+      if (m.name && (m.roleOrClass?.includes('ሰብሳቢ') || m.roleOrClass?.includes('Chair'))) {
+        const key = normalizeAmharicSearchText(m.name);
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push({ name: m.name, title: m.roleOrClass });
+        }
+      }
+    });
+    return list;
+  }, [departmentDataMap]);
+
+  const pastorCandidates = useMemo(() => {
+    const list: { name: string; title: string }[] = [];
+    const seen = new Set<string>();
+    hrRecords.forEach((r) => {
+      const roles = getHRRoleTitles(r).join(' ');
+      if (
+        r.category === 'full_time_minister' ||
+        roles.includes('መጋቢ') ||
+        r.roleTitle?.includes('መጋቢ')
+      ) {
+        const key = normalizeAmharicSearchText(r.name);
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push({ name: r.name, title: r.roleTitle || 'የመንፈሳዊ ዘርፍ መጋቢ' });
+        }
+      }
+    });
+    (departmentDataMap.spiritual_council?.leaders || []).forEach((l) => {
+      const key = normalizeAmharicSearchText(l.name);
+      if (l.name && !seen.has(key)) {
+        seen.add(key);
+        list.push({ name: l.name, title: l.roleTitle || 'የመንፈሳዊ ዘርፍ መጋቢ' });
+      }
+    });
+    return list;
+  }, [hrRecords, departmentDataMap]);
+
+  const buildFreshDraft = (
+    subjectType: OfficialLetterSubjectType = 'servant'
+  ): OfficialChurchLetterRecord => {
+    const issuerOffice = getDefaultIssuerOfficeForWorkspace(workspaceUnitId, subjectType);
+    const defaultChair = chairpersonCandidates[0]?.name || '';
+    const defaultPastor = pastorCandidates[0]?.name || '';
+    const usePastorDefault = !defaultChair && Boolean(defaultPastor);
+    return {
+      id: generateUniqueId(),
+      year: currentYear,
+      letterNumber: suggestNextLetterNumber(issuerOffice, letters, currentYear),
+      issueDate: getTodayIsoDate(),
+      letterType: subjectType === 'member' ? 'transfer' : 'support',
+      customLetterTypeTitle: '',
+      subjectType,
+      issuerOffice,
+      refIssuedByOffice:
+        issuerOffice === 'admin_finance'
+          ? 'አስተዳደርና ፋይናንስ ዘርፍ'
+          : issuerOffice === 'elders_council'
+          ? 'የስራ አስፈጻሚ ጉባኤ / ጽሕፈት ቤት'
+          : 'መንፈሳዊ ዘርፍ',
+      refIssuedByName: '',
+      preparedByName: '',
+      recipientOrToWhom: 'ለሚመለከተው ሁሉ',
+      subjectName: '',
+      subjectGender: 'ወ',
+      subjectPhone: '',
+      subjectChapel: '',
+      subjectMaritalStatus: '',
+      familyCode: '',
+      includesFamily: subjectType === 'member',
+      servantCategory: 'full_time_minister',
+      servedSectors: [],
+      servedRoles: [],
+      missionField: '',
+      serviceYears: '',
+      lifeTestimony: '',
+      memberCode: '',
+      membershipDuration: '',
+      isBaptized: true,
+      takesLordsSupper: true,
+      paysTithe: true,
+      faithfulnessStatus: 'faithful',
+      studiedTeachings: [],
+      customTeachingsText: '',
+      familyMembers: [],
+      destinationChurchName: '',
+      destinationChurchAddress: '',
+      letterSubjectLine: '',
+      customBodyText: '',
+      additionalNote: '',
+      signatoryRole: usePastorDefault ? 'spiritual_pastor' : 'chairperson',
+      signatoryName: usePastorDefault ? defaultPastor : defaultChair,
+      signatoryTitle: usePastorDefault
+        ? SIGNATORY_ROLE_LABELS.spiritual_pastor.titleAm
+        : SIGNATORY_ROLE_LABELS.chairperson.titleAm,
+      createdAt: new Date().toISOString()
+    };
+  };
+
+  const [draft, setDraft] = useState<OfficialChurchLetterRecord>(() => buildFreshDraft('servant'));
+  const [useCustomBody, setUseCustomBody] = useState<boolean>(false);
+  const [customSectorInput, setCustomSectorInput] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  const showToast = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setFeedback({ type, text });
+    window.setTimeout(() => setFeedback(null), 5000);
+  };
+
+  // Build comprehensive family status entries from Church Master DB & Children DB
+  const buildFullChurchFamilyFromDb = (opts: {
+    name: string;
+    gender?: string;
+    spouseName?: string;
+    linkedMemberId?: number;
+    linkedMemberCode?: string;
+    linkedFamilyCode?: string;
+  }) => {
+    const famResolution = resolveServantChurchFamily(
+      {
+        name: opts.name,
+        gender: opts.gender === 'ሴ' ? 'ሴ' : 'ወ',
+        spouseName: opts.spouseName,
+        linkedMemberId: opts.linkedMemberId,
+        linkedMemberCode: opts.linkedMemberCode,
+        linkedFamilyCode: opts.linkedFamilyCode
+      },
+      churchMembers,
+      churchChildren
+    );
+
+    const formatMemberChurchStatus = (fm: ChurchMember): string => {
+      const parts: string[] = [];
+      parts.push(
+        fm.isBaptized ? 'የውኃ ጥምቀት የወሰዱ' : 'በቤተ ክርስቲያን መዝገብ ያሉ'
+      );
+      if (fm.takesLordsSupper !== undefined) {
+        parts.push(
+          fm.takesLordsSupper ? 'የጌታ እራት የሚካፈሉ' : 'በጌታ እራት ሥርዓት ያልተመዘገቡ'
+        );
+      }
+      if (fm.paysTithe !== undefined) {
+        parts.push(
+          fm.paysTithe ? 'አስራት በታማኝነት የሚከፍሉ' : 'አስራት በመደበኛነት ያልተመዘገቡ'
+        );
+      }
+      if (fm.serviceRoles && fm.serviceRoles.length > 0) {
+        parts.push(`በ${fm.serviceRoles.join('፣ ')} አገልግሎት የሚሳተፉ`);
+      }
+      if (fm.spiritualCourses && fm.spiritualCourses.length > 0) {
+        parts.push(`(${fm.spiritualCourses.join('፣ ')} ትምህርት የወሰዱ)`);
+      }
+      return `በቤተ ክርስቲያናችን መረጃ ቋት መሠረት ${parts.join('፣ ')} አባል ናቸው`;
+    };
+
+    const selfMember = famResolution.selfMember;
+    const familyEntries: OfficialLetterFamilyEntry[] = [];
+    const seenFamilyNames = new Set<string>();
+
+    if (selfMember) {
+      const selfKey = stripEthiopianHonorificTitles(selfMember.name);
+      if (selfKey) seenFamilyNames.add(selfKey);
+      familyEntries.push({
+        id: `self_${selfMember.id}`,
+        name: selfMember.name,
+        gender: selfMember.gender || opts.gender || 'ወ',
+        relation: selfMember.relationToHead || 'ዋና አባል',
+        ageOrNote: selfMember.age ? `${selfMember.age} ዓመት` : '',
+        memberCode: selfMember.memberCode,
+        chapel: selfMember.chapel,
+        maritalStatus: selfMember.maritalStatus,
+        isBaptized: selfMember.isBaptized,
+        takesLordsSupper: selfMember.takesLordsSupper,
+        paysTithe: selfMember.paysTithe,
+        churchStatusSummary: formatMemberChurchStatus(selfMember)
+      });
+    } else if (opts.name.trim()) {
+      const selfKey = stripEthiopianHonorificTitles(opts.name);
+      if (selfKey) seenFamilyNames.add(selfKey);
+      familyEntries.push({
+        id: `self_typed`,
+        name: opts.name.trim(),
+        gender: opts.gender === 'ሴ' ? 'ሴ' : 'ወ',
+        relation: 'ዋና አባል',
+        ageOrNote: ''
+      });
+    }
+
+    famResolution.familyMembers.forEach((fm) => {
+      const k = stripEthiopianHonorificTitles(fm.name);
+      if (k && seenFamilyNames.has(k)) return;
+      if (k) seenFamilyNames.add(k);
+      familyEntries.push({
+        id: `fm_${fm.id}`,
+        name: fm.name,
+        gender: fm.gender || '-',
+        relation: fm.relationToHead || 'የቤተሰብ አባል',
+        ageOrNote: fm.age ? `${fm.age} ዓመት` : '',
+        memberCode: fm.memberCode,
+        chapel: fm.chapel,
+        maritalStatus: fm.maritalStatus,
+        isBaptized: fm.isBaptized,
+        takesLordsSupper: fm.takesLordsSupper,
+        paysTithe: fm.paysTithe,
+        churchStatusSummary: formatMemberChurchStatus(fm)
+      });
+    });
+
+    famResolution.detectedChildren.forEach((ch) => {
+      const k = stripEthiopianHonorificTitles(ch.name);
+      if (k && seenFamilyNames.has(k)) return;
+      if (k) seenFamilyNames.add(k);
+      const childMemberMatch = ch.linkedMemberId
+        ? churchMembers.find((m) => m.id === ch.linkedMemberId)
+        : undefined;
+      familyEntries.push({
+        id: `fc_${ch.key}`,
+        name: ch.name,
+        gender: ch.gender || '-',
+        relation: 'ልጅ',
+        ageOrNote: ch.ageOrBirthDate || '',
+        memberCode: ch.memberCode,
+        chapel: childMemberMatch?.chapel || famResolution.chapel,
+        isBaptized: childMemberMatch?.isBaptized,
+        takesLordsSupper: childMemberMatch?.takesLordsSupper,
+        paysTithe: childMemberMatch?.paysTithe,
+        churchStatusSummary: childMemberMatch
+          ? formatMemberChurchStatus(childMemberMatch)
+          : `በቤተ ክርስቲያናችን የልጆች ክፍል እና የቤተሰብ እንክብካቤ መዝገብ ውስጥ${
+              ch.ageOrBirthDate ? ` (${ch.ageOrBirthDate})` : ''
+            } ተመዝግበው የሚገኙ ልጅ ናቸው`
+      });
+    });
+
+    return {
+      famResolution,
+      familyEntries,
+      hasCompanions: familyEntries.some((f) => !f.id.startsWith('self_'))
+    };
+  };
+
+  // Helper to apply an HR Record / Missionary onto draft
+  const applyServantRecordToDraft = (rec: ChurchHRRecord, base?: OfficialChurchLetterRecord) => {
+    const sectors = new Set<string>(getHRDepartments(rec));
+    const roles = new Set<string>(getHRRoleTitles(rec));
+    (rec.serviceHistory || []).forEach((h) => {
+      if (h.sectorOrPlace?.trim()) sectors.add(h.sectorOrPlace.trim());
+      if (h.responsibility?.trim()) roles.add(h.responsibility.trim());
+    });
+    if (rec.category === 'missionary' && sectors.size === 0) {
+      sectors.add('የወንጌል አገልግሎት ዘርፍ');
+    }
+
+    const yearsEst =
+      rec.serviceYears?.trim() || computeEstimatedYearsText(rec.hireDate, currentYear);
+
+    const prev = base || draft;
+    const issuerOffice = getDefaultIssuerOfficeForWorkspace(workspaceUnitId, 'servant');
+    const famBundle = buildFullChurchFamilyFromDb({
+      name: rec.name,
+      gender: rec.gender === 'ሴ' ? 'ሴ' : 'ወ',
+      spouseName: rec.spouseName,
+      linkedMemberId: rec.linkedMemberId,
+      linkedMemberCode: rec.linkedMemberCode,
+      linkedFamilyCode: rec.linkedFamilyCode
+    });
+
+    setDraft({
+      ...prev,
+      subjectType: 'servant',
+      issuerOffice,
+      subjectId: rec.id,
+      subjectName: rec.name,
+      subjectGender: rec.gender === 'ሴ' ? 'ሴ' : 'ወ',
+      subjectPhone: rec.phone || famBundle.famResolution.selfMember?.phone || '',
+      subjectPhotoDataUrl: rec.photoDataUrl || famBundle.famResolution.selfMember?.photoDataUrl,
+      subjectChapel: famBundle.famResolution.chapel || '',
+      subjectMaritalStatus: famBundle.famResolution.selfMember?.maritalStatus || '',
+      familyCode: famBundle.famResolution.familyCode || '',
+      memberCode: famBundle.famResolution.selfMember?.memberCode || rec.linkedMemberCode || '',
+      familyMembers: famBundle.familyEntries,
+      includesFamily: famBundle.hasCompanions,
+      servantCategory: rec.category,
+      servedSectors: Array.from(sectors),
+      servedRoles: Array.from(roles),
+      missionField: rec.missionField || '',
+      serviceYears: yearsEst,
+      lifeTestimony:
+        rec.lifeTestimony?.trim() ||
+        'በመንፈሳዊ ሕይወታቸው ታማኝ፣ በቤተክርስቲያን ሥነ-ምግባር ምሳሌያዊ፣ ለተሰጣቸው አገልግሎት ትጉህ እና የታመኑ አገልጋይ ናቸው።'
+    });
+    setUseCustomBody(false);
+    setSubjectSearchQuery(rec.name);
+    setShowSubjectDropdown(false);
+    setSubView('editor');
+  };
+
+  // Handle preselected HR record from Admin HR Panel / Minister Profile Modal
+  useEffect(() => {
+    if (!preselectedHRRecord) return;
+    const fresh = buildFreshDraft('servant');
+    setEditingLetterId(null);
+    applyServantRecordToDraft(preselectedHRRecord, fresh);
+    onClearPreselectedHR?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedHRRecord]);
+
+  // Combined searchable Servant / Missionary list
+  const servantCandidates = useMemo(() => {
+    const list: { key: string; label: string; badge: string; hr: ChurchHRRecord }[] = [];
+    const seenIds = new Set<number>();
+
+    hrRecords.forEach((r) => {
+      list.push({
+        key: `hr_${r.id}`,
+        label: r.name,
+        badge:
+          r.category === 'missionary'
+            ? getMissionaryScopeLabel(r.missionScope, 'am')
+            : getHRCategoryLabel(r.category, 'am'),
+        hr: r
+      });
+      if (r.linkedMissionaryId) seenIds.add(r.linkedMissionaryId);
+    });
+
+    evangelismMissionaries.forEach((m) => {
+      if (seenIds.has(m.id)) return;
+      list.push({
+        key: `mis_${m.id}`,
+        label: m.name,
+        badge: getMissionaryScopeLabel(m.scope, 'am'),
+        hr: {
+          id: m.id,
+          category: 'missionary',
+          name: m.name,
+          gender: m.gender === 'ሴ' ? 'ሴ' : 'ወ',
+          roleTitle: getMissionaryScopeLabel(m.scope, 'am'),
+          roleTitles: [getMissionaryScopeLabel(m.scope, 'am')],
+          department: 'የወንጌል አገልግሎት ዘርፍ',
+          departments: ['የወንጌል አገልግሎት ዘርፍ'],
+          phone: m.phone,
+          hireDate: m.deployedDate,
+          missionScope: m.scope,
+          missionField: m.missionField,
+          sendingOrganization: m.sendingOrganization,
+          photoDataUrl: m.photoDataUrl,
+          status: m.status || 'በአገልግሎት ላይ'
+        }
+      });
+    });
+
+    return list;
+  }, [hrRecords, evangelismMissionaries]);
+
+  const filteredServants = useMemo(() => {
+    const q = normalizeAmharicSearchText(subjectSearchQuery);
+    if (!q) return servantCandidates.slice(0, 15);
+    return servantCandidates
+      .filter(
+        (c) =>
+          normalizeAmharicSearchText(c.label).includes(q) ||
+          normalizeAmharicSearchText(c.badge).includes(q) ||
+          normalizeAmharicSearchText(c.hr.missionField).includes(q)
+      )
+      .slice(0, 15);
+  }, [servantCandidates, subjectSearchQuery]);
+
+  const filteredMembers = useMemo(() => {
+    const q = normalizeAmharicSearchText(subjectSearchQuery);
+    const rawQ = subjectSearchQuery.trim().toLowerCase();
+    if (!q && !rawQ) return churchMembers.slice(0, 15);
+    return churchMembers
+      .filter(
+        (m) =>
+          normalizeAmharicSearchText(m.name).includes(q) ||
+          (rawQ && String(m.memberCode || '').toLowerCase().includes(rawQ)) ||
+          (rawQ && String(m.phone || '').toLowerCase().includes(rawQ))
+      )
+      .slice(0, 15);
+  }, [churchMembers, subjectSearchQuery]);
+
+  const applyChurchMemberToDraft = (member: ChurchMember) => {
+    const famBundle = buildFullChurchFamilyFromDb({
+      name: member.name,
+      gender: member.gender === 'ሴ' ? 'ሴ' : 'ወ',
+      linkedMemberId: member.id,
+      linkedMemberCode: member.memberCode,
+      linkedFamilyCode: member.familyCode
+    });
+
+    // Auto-collect church courses/teachings studied by member
+    const teachings = new Set<string>(member.spiritualCourses || []);
+    const mKey = stripEthiopianHonorificTitles(member.name);
+    if (member.isBaptized) teachings.add('የጥምቀት መሠረታዊ ትምህርት');
+    if (mKey) {
+      spiritualMembers.forEach((sm) => {
+        if (stripEthiopianHonorificTitles(sm.name) === mKey && sm.group) {
+          const st = sm.studyType?.trim();
+          teachings.add(st ? `${sm.group} (${st})` : sm.group);
+        }
+      });
+      (departmentDataMap.youth_ministry?.youthDiscipleshipMembers || []).forEach((ym) => {
+        if (stripEthiopianHonorificTitles(ym.name) === mKey && ym.group) {
+          const st = ym.studyType?.trim();
+          teachings.add(st ? `የደቀ መዝሙርነት ትምህርት (${ym.group} - ${st})` : `የደቀ መዝሙርነት ትምህርት (${ym.group})`);
+        }
+      });
+      (departmentDataMap.bible_school?.members || []).forEach((bm) => {
+        if (stripEthiopianHonorificTitles(bm.name) === mKey) {
+          teachings.add('የመጽሐፍ ቅዱስ ትምህርት ቤት');
+        }
+      });
+    }
+
+    const durEst = computeEstimatedYearsText(member.registeredDate, currentYear);
+    const isFaithful = Boolean(member.takesLordsSupper) && Boolean(member.paysTithe);
+
+    setDraft((prev) => ({
+      ...prev,
+      subjectType: 'member',
+      subjectId: member.id,
+      subjectName: member.name,
+      subjectGender: member.gender === 'ሴ' ? 'ሴ' : 'ወ',
+      subjectPhone: member.phone || '',
+      subjectPhotoDataUrl: member.photoDataUrl,
+      subjectChapel: member.chapel || famBundle.famResolution.chapel || '',
+      subjectMaritalStatus: member.maritalStatus || '',
+      familyCode: famBundle.famResolution.familyCode || member.familyCode || '',
+      includesFamily: famBundle.hasCompanions,
+      memberCode: member.memberCode || '',
+      membershipDuration: durEst ? `${durEst} ዓመት` : prev.membershipDuration || 'ለበርካታ ዓመታት',
+      isBaptized: Boolean(member.isBaptized),
+      takesLordsSupper: Boolean(member.takesLordsSupper),
+      paysTithe: Boolean(member.paysTithe),
+      faithfulnessStatus: isFaithful ? 'faithful' : 'not_faithful',
+      studiedTeachings: Array.from(teachings),
+      familyMembers: famBundle.familyEntries
+    }));
+    setUseCustomBody(false);
+    setSubjectSearchQuery(member.name);
+    setShowSubjectDropdown(false);
+  };
+
+  const handleRefreshFamilyFromChurchDb = () => {
+    if (!draft.subjectName.trim()) {
+      showToast('መጀመሪያ የባለጉዳዩን ስም ይምረጡ ወይም ይጻፉ።', 'err');
+      return;
+    }
+    const famBundle = buildFullChurchFamilyFromDb({
+      name: draft.subjectName,
+      gender: draft.subjectGender,
+      linkedMemberId: draft.subjectType === 'member' ? draft.subjectId : undefined,
+      linkedMemberCode: draft.memberCode,
+      linkedFamilyCode: draft.familyCode
+    });
+
+    if (famBundle.familyEntries.length <= 1 && !famBundle.famResolution.selfMember) {
+      showToast('በቤተክርስቲያን የአባላት ቋት ውስጥ ተጨማሪ የቤተሰብ መረጃ አልተገኘም።', 'err');
+      return;
+    }
+
+    setDraft((prev) => ({
+      ...prev,
+      subjectChapel: prev.subjectChapel || famBundle.famResolution.chapel || '',
+      subjectMaritalStatus:
+        prev.subjectMaritalStatus || famBundle.famResolution.selfMember?.maritalStatus || '',
+      familyCode: prev.familyCode || famBundle.famResolution.familyCode || '',
+      memberCode: prev.memberCode || famBundle.famResolution.selfMember?.memberCode || '',
+      familyMembers: famBundle.familyEntries,
+      includesFamily: famBundle.hasCompanions ? true : prev.includesFamily
+    }));
+    showToast(
+      `✓ ከቤተክርስቲያን ቋት ${famBundle.familyEntries.length} የቤተሰብ መረጃ ከነሙሉ መንፈሳዊ ሁኔታው ተጭኗል።`
+    );
+  };
+
+  // Also resolve member photo from church master if subjectPhotoDataUrl is absent
+  const resolvedSubjectPhoto = useMemo(() => {
+    if (draft.subjectPhotoDataUrl) return draft.subjectPhotoDataUrl;
+    if (!draft.subjectName) return undefined;
+    return findMatchingChurchMemberForHR(draft.subjectName, churchMembers).member?.photoDataUrl;
+  }, [draft.subjectPhotoDataUrl, draft.subjectName, churchMembers]);
+
+  const resolvedParagraphs = useMemo(() => {
+    if (useCustomBody && draft.customBodyText?.trim()) {
+      return getResolvedLetterParagraphs(draft);
+    }
+    return generateDefaultLetterParagraphs(draft);
+  }, [draft, useCustomBody]);
+
+  const handleSwitchSubjectType = (nextType: OfficialLetterSubjectType) => {
+    const nextOffice = getDefaultIssuerOfficeForWorkspace(workspaceUnitId, nextType);
+    setDraft((prev) => ({
+      ...prev,
+      subjectType: nextType,
+      issuerOffice: nextOffice,
+      letterType: nextType === 'member' && prev.letterType === 'experience' ? 'transfer' : prev.letterType
+    }));
+    setSubjectSearchQuery('');
+    setShowSubjectDropdown(false);
+  };
+
+  const handleToggleSector = (sectorName: string) => {
+    setDraft((prev) => {
+      const current = prev.servedSectors || [];
+      const exists = current.includes(sectorName);
+      return {
+        ...prev,
+        servedSectors: exists ? current.filter((s) => s !== sectorName) : [...current, sectorName]
+      };
+    });
+  };
+
+  const handleAddCustomSector = () => {
+    const trimmed = customSectorInput.trim();
+    if (!trimmed) return;
+    setDraft((prev) => ({
+      ...prev,
+      servedSectors: Array.from(new Set([...(prev.servedSectors || []), trimmed]))
+    }));
+    setCustomSectorInput('');
+  };
+
+  const handleToggleTeaching = (teachingName: string) => {
+    setDraft((prev) => {
+      const current = prev.studiedTeachings || [];
+      const exists = current.includes(teachingName);
+      return {
+        ...prev,
+        studiedTeachings: exists
+          ? current.filter((tItem) => tItem !== teachingName)
+          : [...current, teachingName]
+      };
+    });
+  };
+
+  const handleAddFamilyRow = () => {
+    setDraft((prev) => ({
+      ...prev,
+      familyMembers: [
+        ...(prev.familyMembers || []),
+        { id: `fam_${generateUniqueId()}`, name: '', gender: 'ወ', relation: 'ልጅ', ageOrNote: '' }
+      ]
+    }));
+  };
+
+  const handleUpdateFamilyRow = (
+    id: string,
+    patch: Partial<OfficialLetterFamilyEntry>
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      familyMembers: (prev.familyMembers || []).map((row) =>
+        row.id === id ? { ...row, ...patch } : row
+      )
+    }));
+  };
+
+  const handleRemoveFamilyRow = (id: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      familyMembers: (prev.familyMembers || []).filter((row) => row.id !== id)
+    }));
+  };
+
+  const handleChangeSignatoryRole = (role: OfficialLetterSignatoryRole) => {
+    const defaultChair = chairpersonCandidates[0]?.name || '';
+    const defaultPastor = pastorCandidates[0]?.name || '';
+    setDraft((prev) => ({
+      ...prev,
+      signatoryRole: role,
+      signatoryTitle: SIGNATORY_ROLE_LABELS[role].titleAm,
+      signatoryName:
+        role === 'chairperson'
+          ? defaultChair || prev.signatoryName
+          : defaultPastor || prev.signatoryName
+    }));
+  };
+
+  const handleSaveLetter = () => {
+    if (!draft.subjectName.trim()) {
+      showToast('እባክዎ መጀመሪያ የአገልጋዩን ወይም የአባሉን ሙሉ ስም ይምረጡ ወይም ይጻፉ።', 'err');
+      return;
+    }
+    const cleanRecord: OfficialChurchLetterRecord = {
+      ...draft,
+      id: editingLetterId ?? draft.id ?? generateUniqueId(),
+      subjectName: draft.subjectName.trim(),
+      letterNumber: draft.letterNumber.trim() || suggestNextLetterNumber(draft.issuerOffice, letters, currentYear),
+      customBodyText: useCustomBody ? draft.customBodyText : undefined,
+      familyMembers: (draft.familyMembers || []).filter((f) => f.name.trim()),
+      updatedAt: new Date().toISOString()
+    };
+
+    const nextList = editingLetterId
+      ? letters.map((l) => (l.id === editingLetterId ? cleanRecord : l))
+      : [cleanRecord, ...letters];
+
+    onSaveLetters(nextList);
+    setEditingLetterId(cleanRecord.id);
+    setDraft(cleanRecord);
+    showToast(`✓ ደብዳቤ ቁጥር ${cleanRecord.letterNumber} (${cleanRecord.subjectName}) በመዝገብ ውስጥ ተቀምጧል።`);
+  };
+
+  const handleStartNewLetter = (type: OfficialLetterSubjectType = 'servant') => {
+    setEditingLetterId(null);
+    setUseCustomBody(false);
+    setDraft(buildFreshDraft(type));
+    setSubjectSearchQuery('');
+    setSubView('editor');
+  };
+
+  const handleLoadLetterForEdit = (rec: OfficialChurchLetterRecord) => {
+    setEditingLetterId(rec.id);
+    setDraft({ ...rec });
+    setUseCustomBody(Boolean(rec.customBodyText && rec.customBodyText.trim()));
+    setSubjectSearchQuery(rec.subjectName);
+    setSubView('editor');
+  };
+
+  const handleDuplicateLetter = (rec: OfficialChurchLetterRecord) => {
+    const copy: OfficialChurchLetterRecord = {
+      ...rec,
+      id: generateUniqueId(),
+      letterNumber: suggestNextLetterNumber(rec.issuerOffice, letters, currentYear),
+      issueDate: getTodayIsoDate(),
+      createdAt: new Date().toISOString(),
+      updatedAt: undefined
+    };
+    setEditingLetterId(null);
+    setDraft(copy);
+    setUseCustomBody(Boolean(rec.customBodyText && rec.customBodyText.trim()));
+    setSubjectSearchQuery(copy.subjectName);
+    setSubView('editor');
+    showToast('✓ ከነባሩ ደብዳቤ አዲስ ቅጂ ተዘጋጅቷል — አዲሱን ቁጥር አረጋግጠው ያስቀምጡ።');
+  };
+
+  const handleDeleteLetter = (id: number) => {
+    onSaveLetters(letters.filter((l) => l.id !== id));
+    if (editingLetterId === id) {
+      handleStartNewLetter(draft.subjectType);
+    }
+    setConfirmDeleteId(null);
+    showToast('✓ ደብዳቤው ከመዝገብ ተሰርዟል።');
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!letterPreviewRef.current) return;
+    setIsExportingPdf(true);
+    try {
+      const titleAm = getOfficialLetterTitleAm(draft);
+      const safeSubject = (draft.subjectName || 'letter').replace(/[\\/:*?"<>|]+/g, '_');
+      const safeNum = (draft.letterNumber || currentYear).replace(/[\\/:*?"<>|]+/g, '-');
+      await exportOfficialLetterToPdf(
+        letterPreviewRef.current,
+        `${titleAm}_${safeSubject}_${safeNum}.pdf`
+      );
+      showToast('✓ የPDF ደብዳቤው በተሳካ ሁኔታ ወርዷል።');
+    } catch (err) {
+      console.error('PDF export error:', err);
+      showToast('PDF ፋይሉን በማዘጋጀት ላይ ስህተት ተፈጥሯል።', 'err');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const handleDownloadWord = () => {
+    exportOfficialLetterToWord(draft, resolvedParagraphs);
+    showToast('✓ የWord (.doc) ደብዳቤው በተሳካ ሁኔታ ወርዷል።');
+  };
+
+  const filteredArchiveLetters = useMemo(() => {
+    const q = normalizeAmharicSearchText(archiveSearch);
+    return letters.filter((l) => {
+      if (archiveTypeFilter !== 'all' && l.letterType !== archiveTypeFilter) return false;
+      if (!q) return true;
+      return (
+        normalizeAmharicSearchText(l.subjectName).includes(q) ||
+        normalizeAmharicSearchText(l.letterNumber).includes(q) ||
+        normalizeAmharicSearchText(l.destinationChurchName).includes(q) ||
+        normalizeAmharicSearchText(l.signatoryName).includes(q)
+      );
+    });
+  }, [letters, archiveSearch, archiveTypeFilter]);
+
+  const titleAm = getOfficialLetterTitleAm(draft);
+  const subjectLineDisplay = draft.letterSubjectLine?.trim() || getDefaultSubjectLineAm(draft);
+  const officeLabelDisplay =
+    ISSUER_OFFICE_LABELS[draft.issuerOffice]?.am || 'መንፈሳዊ ዘርፍ';
+  const signatoryTitleDisplay =
+    draft.signatoryTitle?.trim() ||
+    SIGNATORY_ROLE_LABELS[draft.signatoryRole]?.titleAm ||
+    'የቤተክርስቲያኒቱ ሰብሳቢ';
+
+  return (
+    <div className="space-y-5">
+      {/* Header Banner & Navigation */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 print:hidden">
+        <div>
+          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-lg border border-indigo-200 mb-1.5">
+            <FileText className="w-3.5 h-3.5" />
+            <span>ይፋዊ የቤተ ክርስቲያን ደብዳቤዎች ማዘጋጃ (PDF &amp; Word)</span>
+          </div>
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+            የድጋፍ፣ የመሸኛ፣ የአገልግሎት ልምድ እና የምስክርነት ደብዳቤዎች
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            ለአገልጋይ / ሚሽነሪ / አስተዳደር ሠራተኛ (በመንፈሳዊ ዘርፍ እና በአስተዳደርና ፋይናንስ) እንዲሁም ለቤተ ክርስቲያን አባል (በመንፈሳዊ ዘርፍ ወይም በስራ አስፈጻሚ ጉባኤ) ተዘጋጅቶ በሰብሳቢ ወይም ሰብሳቢ በሌለበት በመንፈሳዊ ዘርፍ መጋቢ የሚፈረም።
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubView('editor')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              subView === 'editor'
+                ? 'bg-indigo-700 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <PenTool className="w-3.5 h-3.5" />
+            {editingLetterId ? 'ደብዳቤ አስተካክል / እይታ' : 'አዲስ ደብዳቤ አዘጋጅ'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView('archive')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              subView === 'archive'
+                ? 'bg-indigo-700 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            የተዘጋጁ ደብዳቤዎች መዝገብ ({letters.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleStartNewLetter(draft.subjectType)}
+            className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            አዲስ ቅጽ
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div
+          className={`rounded-xl px-4 py-3 text-xs font-extrabold border flex items-center justify-between gap-2 print:hidden ${
+            feedback.type === 'err'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button type="button" onClick={() => setFeedback(null)} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* SUBVIEW 1: ARCHIVE */}
+      {subView === 'archive' && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 print:hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={archiveSearch}
+                onChange={(e) => setArchiveSearch(e.target.value)}
+                placeholder="በስም፣ በደብዳቤ ቁጥር፣ በአጥቢያ ቤ/ክ ወይም በፈራሚ ስም ፈልግ..."
+                className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl text-xs font-bold"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', 'ሁሉም'],
+                  ['support', 'የድጋፍ'],
+                  ['transfer', 'የመሸኛ'],
+                  ['experience', 'የስራ ልምድ'],
+                  ['recommendation', 'የምስክርነት'],
+                  ['other', 'ሌላ']
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setArchiveTypeFilter(k)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                    archiveTypeFilter === k
+                      ? 'bg-indigo-700 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredArchiveLetters.length === 0 ? (
+            <div className="text-center py-12 bg-slate-50 border border-dashed border-slate-200 rounded-2xl space-y-2">
+              <FileText className="w-9 h-9 text-slate-300 mx-auto" />
+              <div className="text-sm font-bold text-slate-600">
+                እስካሁን የተቀመጠ የቤተ ክርስቲያን ደብዳቤ የለም።
+              </div>
+              <button
+                type="button"
+                onClick={() => handleStartNewLetter('servant')}
+                className="px-4 py-2 rounded-xl bg-indigo-700 text-white text-xs font-extrabold cursor-pointer"
+              >
+                የመጀመሪያውን ደብዳቤ አዘጋጅ
+              </button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-extrabold">
+                  <tr>
+                    <th className="px-3 py-2.5">ቁጥር እና ቀን</th>
+                    <th className="px-3 py-2.5">የደብዳቤ ዓይነት</th>
+                    <th className="px-3 py-2.5">ባለጉዳይ (አገልጋይ / አባል)</th>
+                    <th className="px-3 py-2.5">አዘጋጅ ክፍል</th>
+                    <th className="px-3 py-2.5">ፈራሚ</th>
+                    <th className="px-3 py-2.5 text-right">ድርጊት</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredArchiveLetters.map((rec) => (
+                    <tr key={rec.id} className="hover:bg-slate-50/70">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <div className="font-extrabold text-indigo-800">{rec.letterNumber}</div>
+                        <div className="text-[10px] text-slate-500">
+                          <DualDateBadge value={rec.issueDate} mode="inline" />
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold text-[11px]">
+                          {getOfficialLetterTitleAm(rec)}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-extrabold text-slate-900">{rec.subjectName}</div>
+                        <div className="text-[10px] text-slate-500">
+                          {rec.subjectType === 'servant'
+                            ? getHRCategoryLabel(rec.servantCategory, 'am')
+                            : `የቤ/ክ አባል${rec.destinationChurchName ? ` → ${rec.destinationChurchName}` : ''}`}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-[11px] font-semibold text-slate-700">
+                        {ISSUER_OFFICE_LABELS[rec.issuerOffice]?.am || '-'}
+                      </td>
+                      <td className="px-3 py-2.5 text-[11px]">
+                        <div className="font-bold text-slate-800">{rec.signatoryName || '—'}</div>
+                        <div className="text-[10px] text-slate-500">
+                          {rec.signatoryRole === 'spiritual_pastor'
+                            ? 'የመንፈሳዊ ዘርፍ መጋቢ'
+                            : 'የቤ/ክ ሰብሳቢ'}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleLoadLetterForEdit(rec)}
+                            className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="ክፈት / አስተካክል"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            ክፈት
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => exportOfficialLetterToWord(rec)}
+                            className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Word (.doc) አውርድ"
+                          >
+                            <Download className="w-3 h-3" />
+                            Word
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicateLetter(rec)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                            title="ቅጂ አዘጋጅ"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          {confirmDeleteId === rec.id ? (
+                            <div className="inline-flex items-center gap-1 ml-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLetter(rec.id)}
+                                className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                              >
+                                አረጋግጥ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-1.5 py-1 rounded bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer"
+                              >
+                                ተው
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(rec.id)}
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                              title="ሰርዝ"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBVIEW 2: EDITOR + LIVE A4 LETTERHEAD PREVIEW */}
+      {subView === 'editor' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          {/* Left Form Builder */}
+          <div className="xl:col-span-5 space-y-4 print:hidden">
+            {/* Step 1: Subject Type & Letter Type */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="text-xs font-extrabold text-slate-900">
+                1. የባለጉዳዩ ምድብ እና የደብዳቤ ዓይነት
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSubjectType('servant')}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    draft.subjectType === 'servant'
+                      ? 'bg-indigo-700 text-white border-indigo-700'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 shrink-0" />
+                    አገልጋይ / ሚሽነሪ / ሠራተኛ
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${
+                      draft.subjectType === 'servant' ? 'text-indigo-100' : 'text-slate-500'
+                    }`}
+                  >
+                    ዘርፎች፣ የስራ ልምድና የሕይወት ምስክርነት
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSubjectType('member')}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    draft.subjectType === 'member'
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold flex items-center gap-1.5">
+                    <Users className="w-4 h-4 shrink-0" />
+                    የቤተ ክርስቲያን አባል
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${
+                      draft.subjectType === 'member' ? 'text-emerald-100' : 'text-slate-500'
+                    }`}
+                  >
+                    ቆይታ፣ ጌታ እራት/አስራት፣ ቤተሰብና መሸኛ
+                  </div>
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                  የደብዳቤው ዓይነት
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.keys(OFFICIAL_LETTER_TYPE_LABELS) as OfficialLetterType[]).map((lt) => (
+                    <button
+                      key={lt}
+                      type="button"
+                      onClick={() => {
+                        setDraft((prev) => ({ ...prev, letterType: lt }));
+                        setUseCustomBody(false);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border cursor-pointer ${
+                        draft.letterType === lt
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {OFFICIAL_LETTER_TYPE_LABELS[lt].am}
+                    </button>
+                  ))}
+                </div>
+                {draft.letterType === 'other' && (
+                  <input
+                    type="text"
+                    value={draft.customLetterTypeTitle || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, customLetterTypeTitle: e.target.value }))
+                    }
+                    placeholder="የደብዳቤውን ልዩ ርዕስ ይጻፉ (ምሳሌ፦ የትምህርት ድጋፍ / የጋብቻ ማስረጃ...)"
+                    className="w-full mt-2 px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Step 2: Pick Person from DB or Type */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-900">
+                  2. {draft.subjectType === 'servant' ? 'አገልጋይ / ሚሽነሪ / ሠራተኛ ምረጥ' : 'የቤተ ክርስቲያን አባል ምረጥ'}
+                </span>
+                <span className="text-[10px] font-bold text-indigo-600">
+                  {draft.subjectType === 'servant'
+                    ? `${servantCandidates.length} በመረጃ ቋት`
+                    : `${churchMembers.length} አባላት`}
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={subjectSearchQuery}
+                  onFocus={() => setShowSubjectDropdown(true)}
+                  onChange={(e) => {
+                    setSubjectSearchQuery(e.target.value);
+                    setShowSubjectDropdown(true);
+                    setDraft((prev) => ({ ...prev, subjectName: e.target.value }));
+                  }}
+                  placeholder={
+                    draft.subjectType === 'servant'
+                      ? 'ከHR / ሚሽነሪዎች ስም ይፈልጉ ወይም በቀጥታ ይጻፉ...'
+                      : 'ከቤተ ክርስቲያን መረጃ ቋት ስም ወይም ኮድ ይፈልጉ...'
+                  }
+                  className="w-full pl-8 pr-8 py-2 border border-slate-200 rounded-xl text-xs font-bold"
+                />
+                {subjectSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubjectSearchQuery('');
+                      setShowSubjectDropdown(true);
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {showSubjectDropdown && (
+                  <div className="mt-1 max-h-48 overflow-y-auto border border-slate-200 rounded-xl bg-white shadow-lg divide-y divide-slate-100 z-20 relative">
+                    {draft.subjectType === 'servant' ? (
+                      filteredServants.length === 0 ? (
+                        <div className="p-2.5 text-[11px] text-slate-500">
+                          ተዛማጅ አልተገኘም — ስሙን በቀጥታ መጻፍ ይችላሉ።
+                        </div>
+                      ) : (
+                        filteredServants.map((cand) => (
+                          <button
+                            key={cand.key}
+                            type="button"
+                            onClick={() => applyServantRecordToDraft(cand.hr)}
+                            className="w-full px-3 py-2 text-left hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <PersonAvatarBadge
+                                name={cand.hr.name}
+                                gender={cand.hr.gender}
+                                photoDataUrl={cand.hr.photoDataUrl}
+                                photoStorageKey={cand.hr.photoStorageKey}
+                                size="xs"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-extrabold text-slate-900 break-words leading-snug">
+                                  {cand.hr.name}
+                                </div>
+                                <div className="text-[10px] text-slate-500 break-words leading-snug">
+                                  {cand.hr.missionField || cand.hr.department || cand.hr.roleTitle}
+                                </div>
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 shrink-0">
+                              {cand.badge}
+                            </span>
+                          </button>
+                        ))
+                      )
+                    ) : filteredMembers.length === 0 ? (
+                      <div className="p-2.5 text-[11px] text-slate-500">
+                        ተዛማጅ አባል አልተገኘም።
+                      </div>
+                    ) : (
+                      filteredMembers.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => applyChurchMemberToDraft(m)}
+                          className="w-full px-3 py-2 text-left hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <PersonAvatarBadge
+                              name={m.name}
+                              gender={m.gender}
+                              photoDataUrl={m.photoDataUrl}
+                              photoStorageKey={m.photoStorageKey}
+                              size="xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-slate-900 break-words leading-snug">
+                                {m.name}
+                              </div>
+                              <div className="text-[10px] text-slate-500 break-words leading-snug">
+                                {m.chapel || 'ዋናው ቋት'} {m.memberCode ? `· ${m.memberCode}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 shrink-0">
+                            {m.takesLordsSupper && m.paysTithe ? 'ታማኝ' : 'መዝገብ'}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-600 mb-1">ሙሉ ስም *</label>
+                  <input
+                    type="text"
+                    value={draft.subjectName}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, subjectName: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">ጾታ</label>
+                  <select
+                    value={draft.subjectGender === 'ሴ' ? 'ሴ' : 'ወ'}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, subjectGender: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold bg-white"
+                  >
+                    <option value="ወ">ወንድ</option>
+                    <option value="ሴ">ሴት</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Step 3A: Servant-Specific Fields */}
+            {draft.subjectType === 'servant' && (
+              <div className="bg-white border border-indigo-200 rounded-2xl p-4 space-y-3 text-xs">
+                <div className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+                  <Award className="w-4 h-4 text-indigo-600" />
+                  3. የአገልጋይ / ሚሽነሪ / ሠራተኛ የስራ ልምድ እና የሕይወት ምስክርነት
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">ምድብ</label>
+                    <select
+                      value={draft.servantCategory || 'full_time_minister'}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, servantCategory: e.target.value }))
+                      }
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold bg-white"
+                    >
+                      <option value="full_time_minister">የሙሉ ጊዜ አገልጋይ</option>
+                      <option value="missionary">ሚሽነሪ</option>
+                      <option value="admin_staff">የአስተዳደር ሠራተኛ</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">
+                      የስራና አገልግሎት ልምድ ዓመት
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.serviceYears || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, serviceYears: e.target.value }))
+                      }
+                      placeholder="ምሳሌ፦ 6 ዓመት (ከ2013 - 2019)"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                    />
+                  </div>
+                </div>
+
+                {(draft.servantCategory === 'missionary' || draft.missionField) && (
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">
+                      የሚሽነሪ አገልግሎት ቦታ / ክልል
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.missionField || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, missionField: e.target.value }))
+                      }
+                      placeholder="ምሳሌ፦ ጋሞ ጎፋ / ዳውሮ / የአገር ውስጥ ሚሽን"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    በቤተ ክርስቲያን ያገለገለበት ዘርፍ(ፎች)
+                  </label>
+                  <div className="flex flex-wrap gap-1 mb-2 max-h-28 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                    {CHURCH_ORG_UNITS.map((u) => {
+                      const active = (draft.servedSectors || []).includes(u.name);
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => handleToggleSector(u.name)}
+                          className={`px-2 py-1 rounded-md text-[10px] font-bold border cursor-pointer ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {u.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={customSectorInput}
+                      onChange={(e) => setCustomSectorInput(e.target.value)}
+                      placeholder="ሌላ ያገለገሉበት ዘርፍ ጨምር..."
+                      className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomSector}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      ጨምር
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    ያገለገሉበት ኃላፊነት (በኮማ ይለዩ)
+                  </label>
+                  <input
+                    type="text"
+                    value={(draft.servedRoles || []).join('፣ ')}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        servedRoles: e.target.value
+                          .split(/[፣,]+/)
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                      }))
+                    }
+                    placeholder="ምሳሌ፦ ዋና መጋቢ፣ የወንጌል ዘርፍ አስተባባሪ"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-indigo-900 mb-1">
+                    የሕይወት እና የአገልግሎት ምስክርነት (በመንፈሳዊ እና አስተዳደርና ፋይናንስ የተረጋገጠ)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draft.lifeTestimony || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, lifeTestimony: e.target.value }))
+                    }
+                    placeholder="ስለ አገልጋዩ/ሚሽነሪው/ሠራተኛው መንፈሳዊ ሕይወት፣ ታማኝነትና ሥነ-ምግባር ምስክርነት ይጻፉ..."
+                    className="w-full px-3 py-2 border border-indigo-200 rounded-xl text-xs font-medium"
+                  />
+                </div>
+
+                {draft.letterType === 'transfer' && (
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2">
+                    <div className="font-extrabold text-amber-950 flex items-center gap-1.5">
+                      <Globe className="w-3.5 h-3.5 text-amber-700" />
+                      የሚዛወሩበት / የሚሸኙበት አጥቢያ ቤተ ክርስቲያን ወይም የአገልግሎት ስፍራ
+                    </div>
+                    <input
+                      type="text"
+                      value={draft.destinationChurchName || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, destinationChurchName: e.target.value }))
+                      }
+                      placeholder="የሚሄዱበት አጥቢያ ቤተ ክርስቲያን ወይም ተቋም ስም..."
+                      className="w-full px-2.5 py-1.5 border border-amber-200 rounded-lg font-bold bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={draft.destinationChurchAddress || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, destinationChurchAddress: e.target.value }))
+                      }
+                      placeholder="አድራሻ (ከተማ / ክልል)..."
+                      className="w-full px-2.5 py-1.5 border border-amber-200 rounded-lg font-bold bg-white"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Step 3B: Member-Specific Fields */}
+            {draft.subjectType === 'member' && (
+              <div className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3 text-xs">
+                <div className="font-extrabold text-emerald-950 flex items-center gap-1.5">
+                  <Heart className="w-4 h-4 text-emerald-600" />
+                  3. የአባልነት ቆይታ፣ መንፈሳዊ ተሳትፎ፣ ትምህርት፣ ቤተሰብ እና መድረሻ
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">
+                      በቤተ ክርስቲያኗ የቆየበት ጊዜ
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.membershipDuration || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, membershipDuration: e.target.value }))
+                      }
+                      placeholder="ምሳሌ፦ 5 ዓመት / ከ2014 ዓ/ም ጀምሮ"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">የአባል መለያ ኮድ</label>
+                    <input
+                      type="text"
+                      value={draft.memberCode || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, memberCode: e.target.value }))
+                      }
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                    />
+                  </div>
+                </div>
+
+                {/* Faithfulness: Lord's Supper & Tithe */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                  <div className="font-extrabold text-slate-800">
+                    የጌታ እራትና አስራት ተሳትፎ እንዲሁም የታማኝነት ውሳኔ
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.isBaptized)}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, isBaptized: e.target.checked }))
+                        }
+                      />
+                      የተጠመቀ/ች
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.takesLordsSupper)}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, takesLordsSupper: e.target.checked }))
+                        }
+                      />
+                      የጌታ እራት ይካፈላል
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.paysTithe)}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, paysTithe: e.target.checked }))
+                        }
+                      />
+                      አስራት ይከፍላል
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({ ...prev, faithfulnessStatus: 'faithful' }))
+                      }
+                      className={`py-2 px-3 rounded-lg border font-extrabold cursor-pointer ${
+                        draft.faithfulnessStatus !== 'not_faithful'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      ✓ ታማኝ ነው / ናቸው
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({ ...prev, faithfulnessStatus: 'not_faithful' }))
+                      }
+                      className={`py-2 px-3 rounded-lg border font-extrabold cursor-pointer ${
+                        draft.faithfulnessStatus === 'not_faithful'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      ✕ ታማኝ አይደለም
+                    </button>
+                  </div>
+                </div>
+
+                {/* Studied Church Teachings */}
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    በቤተ ክርስቲያን ሲሰጡ የነበሩ ትምህርቶችን የተማረ ከሆነ፦
+                  </label>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {CHURCH_TEACHINGS_PRESETS.map((course) => {
+                      const active = (draft.studiedTeachings || []).includes(course);
+                      return (
+                        <button
+                          key={course}
+                          type="button"
+                          onClick={() => handleToggleTeaching(course)}
+                          className={`px-2 py-1 rounded-md text-[10px] font-bold border cursor-pointer ${
+                            active
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {course}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={draft.customTeachingsText || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, customTeachingsText: e.target.value }))
+                    }
+                    placeholder="ሌላ የተማሩት ትምህርት ካለ እዚህ ይጻፉ..."
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                  />
+                </div>
+
+                {/* Destination Church */}
+                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <div className="font-extrabold text-amber-950 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-amber-700" />
+                    አሁን የሚሄድበት አጥቢያ ቤተ ክርስቲያን ስም እና አድራሻ
+                  </div>
+                  <input
+                    type="text"
+                    value={draft.destinationChurchName || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, destinationChurchName: e.target.value }))
+                    }
+                    placeholder="የሚሄድበት አጥቢያ ቤተ ክርስቲያን ስም..."
+                    className="w-full px-2.5 py-1.5 border border-amber-200 rounded-lg font-bold bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={draft.destinationChurchAddress || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, destinationChurchAddress: e.target.value }))
+                    }
+                    placeholder="አድራሻ (ከተማ / ክልል / ወረዳ / ቀበሌ)..."
+                    className="w-full px-2.5 py-1.5 border border-amber-200 rounded-lg font-bold bg-white"
+                  />
+                </div>
+
+              </div>
+            )}
+
+            {/* Step 3C: Shared Family Travel Status & Church Database Sync (Servants & Members) */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-emerald-700" />
+                  <span>
+                    የቤተሰብ ሁኔታ ከቤተክርስቲያን ቋት ({(draft.familyMembers || []).length})
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleRefreshFamilyFromChurchDb}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    ከቋት ቤተሰብ አምጣ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddFamilyRow}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-emerald-100"
+                  >
+                    <Plus className="w-3 h-3" />
+                    አባል ጨምር
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2 bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.includesFamily !== false}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, includesFamily: e.target.checked }))
+                  }
+                  className="mt-0.5"
+                />
+                <div>
+                  <div className="font-extrabold text-emerald-950">
+                    ቤተሰብን ይዞ የሚሄድ / ሙሉ የቤተሰብ ሁኔታ ከቤተክርስቲያን ቋት በደብዳቤው ውስጥ ይገለጽ
+                  </div>
+                  <div className="text-[11px] text-emerald-800 mt-0.5">
+                    ሲመረጥ ከታች ያሉት የቤተሰብ አባላት ከነሙሉ መንፈሳዊ ሁኔታቸው (ጥምቀት፣ ጌታ እራት፣ አስራት፣ ቻፕልና ዝምድና) በዝርዝር አረፍተ ነገር በደብዳቤው ውስጥ ይጻፋሉ።
+                  </div>
+                </div>
+              </label>
+
+              {draft.includesFamily !== false && (
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {(draft.familyMembers || []).length === 0 ? (
+                    <div className="text-[11px] text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3 text-center">
+                      ተጓዳኝ የቤተሰብ አባላት ካሉ «ከቋት ቤተሰብ አምጣ» ወይም «አባል ጨምር» ይጫኑ።
+                    </div>
+                  ) : (
+                    (draft.familyMembers || []).map((row) => (
+                      <div
+                        key={row.id}
+                        className="bg-slate-50 p-2 rounded-xl border border-slate-200 space-y-1.5"
+                      >
+                        <div className="grid grid-cols-12 gap-1.5 items-center">
+                          <input
+                            type="text"
+                            value={row.name}
+                            onChange={(e) => handleUpdateFamilyRow(row.id, { name: e.target.value })}
+                            placeholder="ሙሉ ስም"
+                            className="col-span-5 px-2 py-1 border border-slate-200 rounded bg-white text-[11px] font-bold"
+                          />
+                          <select
+                            value={row.gender === 'ሴ' ? 'ሴ' : 'ወ'}
+                            onChange={(e) => handleUpdateFamilyRow(row.id, { gender: e.target.value })}
+                            className="col-span-2 px-1 py-1 border border-slate-200 rounded bg-white text-[11px] font-bold"
+                          >
+                            <option value="ወ">ወ</option>
+                            <option value="ሴ">ሴ</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={row.relation || ''}
+                            onChange={(e) =>
+                              handleUpdateFamilyRow(row.id, { relation: e.target.value })
+                            }
+                            placeholder="ዝምድና"
+                            className="col-span-2 px-2 py-1 border border-slate-200 rounded bg-white text-[11px] font-bold"
+                          />
+                          <input
+                            type="text"
+                            value={row.ageOrNote || ''}
+                            onChange={(e) =>
+                              handleUpdateFamilyRow(row.id, { ageOrNote: e.target.value })
+                            }
+                            placeholder="ዕድሜ"
+                            className="col-span-2 px-2 py-1 border border-slate-200 rounded bg-white text-[11px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFamilyRow(row.id)}
+                            className="col-span-1 text-rose-500 hover:text-rose-700 flex justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {!row.id.startsWith('self_') && (
+                          <input
+                            type="text"
+                            value={row.churchStatusSummary || ''}
+                            onChange={(e) =>
+                              handleUpdateFamilyRow(row.id, {
+                                churchStatusSummary: e.target.value
+                              })
+                            }
+                            placeholder="የቤተክርስቲያን ሁኔታ (ጥምቀት፣ ጌታ እራት፣ አስራት፣ አገልግሎት)..."
+                            className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-[10px] text-slate-700"
+                          />
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Step 4: Letter Reference Number, Signatory & Body Override */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
+              <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
+                <Landmark className="w-4 h-4 text-slate-700" />
+                4. የደብዳቤ ቁጥር፣ አዘጋጅ ዘርፍ እና ፈራሚ
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">የደብዳቤው ቀን</label>
+                  <DualDateInput
+                    value={draft.issueDate}
+                    onChange={(iso) => setDraft((prev) => ({ ...prev, issueDate: iso }))}
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-600">የደብዳቤ ቁጥር *</label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          letterNumber: suggestNextLetterNumber(
+                            prev.issuerOffice,
+                            letters,
+                            currentYear
+                          )
+                        }))
+                      }
+                      className="text-[10px] font-extrabold text-indigo-600 hover:underline cursor-pointer"
+                    >
+                      ራስ-ሰር ቁጥር
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={draft.letterNumber}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, letterNumber: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-extrabold text-indigo-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">አዘጋጅ ክፍል / ዘርፍ</label>
+                  <select
+                    value={draft.issuerOffice}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        issuerOffice: e.target.value as OfficialLetterIssuerOffice
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold bg-white"
+                  >
+                    {(Object.keys(ISSUER_OFFICE_LABELS) as OfficialLetterIssuerOffice[]).map(
+                      (k) => (
+                        <option key={k} value={k}>
+                          {ISSUER_OFFICE_LABELS[k].am}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    የደብዳቤ ቁጥር የሞላው ኃላፊ (ከሁለቱ)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.refIssuedByName || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, refIssuedByName: e.target.value }))
+                    }
+                    placeholder="ከሁለቱ ኃላፊነት የተሰጠው ሰው ስም..."
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">
+                  ደብዳቤው የሚላክለት አካል (ለ፦ ...)
+                </label>
+                <input
+                  type="text"
+                  value={draft.recipientOrToWhom || ''}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, recipientOrToWhom: e.target.value }))
+                  }
+                  placeholder="ለሚመለከተው ሁሉ / ለ___ ቃለ ሕይወት ቤተ ክርስቲያን"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                />
+              </div>
+
+              {/* Signatory Section */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                <div className="font-extrabold text-slate-800">
+                  ፈራሚ አካል (የቤተክርስቲያኒቱ ሰብሳቢ / ሰብሳቢ በሌለበት የመንፈሳዊ ዘርፍ መጋቢ)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeSignatoryRole('chairperson')}
+                    className={`p-2 rounded-lg border text-left font-bold text-[11px] cursor-pointer ${
+                      draft.signatoryRole === 'chairperson'
+                        ? 'bg-indigo-700 text-white border-indigo-700'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    በወቅቱ ያለው የቤ/ክ ሰብሳቢ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeSignatoryRole('spiritual_pastor')}
+                    className={`p-2 rounded-lg border text-left font-bold text-[11px] cursor-pointer ${
+                      draft.signatoryRole === 'spiritual_pastor'
+                        ? 'bg-indigo-700 text-white border-indigo-700'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    ሰብሳቢ በሌለበት — የመንፈሳዊ ዘርፍ መጋቢ
+                  </button>
+                </div>
+
+                {/* Quick Pick Chips */}
+                {(draft.signatoryRole === 'chairperson' ? chairpersonCandidates : pastorCandidates)
+                  .length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {(draft.signatoryRole === 'chairperson'
+                      ? chairpersonCandidates
+                      : pastorCandidates
+                    ).map((c) => (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            signatoryName: c.name
+                          }))
+                        }
+                        className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100 cursor-pointer"
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={draft.signatoryName}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, signatoryName: e.target.value }))
+                    }
+                    placeholder="የፈራሚው ሙሉ ስም..."
+                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                  />
+                  <input
+                    type="text"
+                    value={draft.signatoryTitle || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, signatoryTitle: e.target.value }))
+                    }
+                    placeholder="ማዕረግ / ኃላፊነት"
+                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-bold"
+                  />
+                </div>
+              </div>
+
+              {/* Custom Subject & Body Editor Toggle */}
+              <div className="space-y-2 pt-1">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    ጉዳዩ (አማራጭ ማስተካከያ)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.letterSubjectLine || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, letterSubjectLine: e.target.value }))
+                    }
+                    placeholder={getDefaultSubjectLineAm(draft)}
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useCustomBody}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setUseCustomBody(checked);
+                        if (checked && !draft.customBodyText?.trim()) {
+                          setDraft((prev) => ({
+                            ...prev,
+                            customBodyText: generateDefaultLetterParagraphs(prev).join('\n\n')
+                          }));
+                        }
+                      }}
+                    />
+                    የደብዳቤውን ጽሑፍ በእጅ አስተካክል
+                  </label>
+                  {useCustomBody && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseCustomBody(false);
+                        setDraft((prev) => ({ ...prev, customBodyText: '' }));
+                      }}
+                      className="text-[10px] font-bold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      ወደ ራስ-ሰር ጽሑፍ መልስ
+                    </button>
+                  )}
+                </div>
+
+                {useCustomBody ? (
+                  <textarea
+                    rows={6}
+                    value={draft.customBodyText || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, customBodyText: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs leading-relaxed"
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    value={draft.additionalNote || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, additionalNote: e.target.value }))
+                    }
+                    placeholder="ተጨማሪ አንቀጽ / ማሳሰቢያ ካለ (አማራጭ)..."
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-medium"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Sticky Actions + Live Official A4 Letterhead Preview */}
+          <div className="xl:col-span-7 space-y-3">
+            {/* Action Toolbar */}
+            <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+              <div className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>የደብዳቤ ቀጥታ እይታ ({titleAm})</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveLetter}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  ደብዳቤውን አስቀምጥ
+                </button>
+                <button
+                  type="button"
+                  disabled={isExportingPdf}
+                  onClick={handleDownloadPdf}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {isExportingPdf ? 'PDF በማዘጋጀት ላይ...' : 'PDF አውርድ'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadWord}
+                  className="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Word (.doc) አውርድ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  አትም
+                </button>
+              </div>
+            </div>
+
+            {/* A4 Official Church Letter Sheet */}
+            <div className="bg-slate-100 p-2 sm:p-5 rounded-2xl border border-slate-200 overflow-x-auto print:bg-white print:p-0 print:border-0">
+              <div
+                ref={letterPreviewRef}
+                className="official-letter-a4-sheet bg-white text-slate-900 mx-auto shadow-md print:shadow-none border border-slate-200 print:border-0 px-7 sm:px-12 py-8 sm:py-10"
+                style={{ maxWidth: '210mm', minHeight: '275mm' }}
+              >
+                {/* Church Letterhead Banner */}
+                <div className="border-b-[3px] border-indigo-900 pb-4 mb-5 text-center relative">
+                  <div className="text-[11px] font-bold tracking-wide text-indigo-800 uppercase">
+                    Ethiopian Kale Heywet Church · Birbir Town Local Church
+                  </div>
+                  <h2 className="text-lg sm:text-xl font-extrabold text-indigo-950 mt-0.5">
+                    የኢትዮጵያ ቃለ ሕይወት ቤተ ክርስቲያን
+                  </h2>
+                  <div className="text-sm sm:text-base font-extrabold text-slate-900">
+                    የብርብር ከተማ አጥቢያ ቃለ ሕይወት ቤተ ክርስቲያን
+                  </div>
+                  <div className="text-xs font-bold text-slate-600 mt-1">
+                    {officeLabelDisplay} · {titleAm}
+                  </div>
+                </div>
+
+                {/* Ref Number, Date & Subject Photo Row */}
+                <div className="flex flex-wrap items-start justify-between gap-4 text-xs mb-6">
+                  <div className="space-y-1">
+                    <div>
+                      <span className="font-bold text-slate-600">አዘጋጅ ክፍል፦ </span>
+                      <span className="font-extrabold text-slate-900">{officeLabelDisplay}</span>
+                    </div>
+                    {(draft.refIssuedByOffice || draft.refIssuedByName) && (
+                      <div className="text-[11px] text-slate-600">
+                        የደብዳቤ ቁጥር ሰጪ አካል፦{' '}
+                        <span className="font-bold text-slate-800">
+                          {draft.refIssuedByOffice}
+                          {draft.refIssuedByName ? ` (${draft.refIssuedByName})` : ''}
+                        </span>
+                      </div>
+                    )}
+                    <div className="pt-2">
+                      <span className="font-bold text-slate-600">ለ፦ </span>
+                      <span className="font-extrabold text-slate-900 text-sm">
+                        {draft.recipientOrToWhom?.trim() || 'ለሚመለከተው ሁሉ'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    {resolvedSubjectPhoto && (
+                      <img
+                        src={resolvedSubjectPhoto}
+                        alt={draft.subjectName}
+                        className="w-16 h-16 rounded-lg object-cover border border-slate-300"
+                      />
+                    )}
+                    <div className="text-right space-y-1">
+                      <div>
+                        <span className="font-bold text-slate-600">የደብዳቤ ቁጥር፦ </span>
+                        <span className="font-extrabold text-indigo-900">
+                          {draft.letterNumber || '___________'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-600">ቀን፦ </span>
+                        <span className="font-bold text-slate-900">
+                          {formatDualDateText(draft.issueDate)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Underlined Subject */}
+                <div className="text-center mb-6">
+                  <span className="inline-block text-sm sm:text-base font-extrabold text-slate-900 border-b-2 border-slate-900 pb-1">
+                    ጉዳዩ፦ {subjectLineDisplay}
+                  </span>
+                </div>
+
+                {/* Body Paragraphs (Pure Detailed Narrative Prose — No Tables) */}
+                <div className="space-y-4 text-[13px] sm:text-sm leading-relaxed text-justify text-slate-900">
+                  {resolvedParagraphs.map((para, idx) => (
+                    <p key={idx}>{para}</p>
+                  ))}
+                </div>
+
+                {/* Official Signatory & Seal Footer */}
+                <div className="mt-12 pt-4 flex flex-wrap items-end justify-between gap-6 text-xs">
+                  <div className="space-y-2">
+                    <div className="w-36 h-16 border border-dashed border-slate-400 rounded-lg flex items-center justify-center text-[11px] font-bold text-slate-400">
+                      የቤተ ክርስቲያን ማህተም
+                    </div>
+                    {draft.preparedByName && (
+                      <div className="text-[11px] text-slate-600">
+                        ያዘጋጀው፦ <span className="font-bold">{draft.preparedByName}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="text-right space-y-1 min-w-[210px]">
+                    <div className="text-slate-600 font-bold mb-6">ከሰላምታ ጋር</div>
+                    <div className="border-t border-slate-800 pt-1.5 font-extrabold text-sm text-slate-900">
+                      {draft.signatoryName?.trim() || '____________________'}
+                    </div>
+                    <div className="text-[11px] font-bold text-indigo-900">
+                      {signatoryTitleDisplay}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
