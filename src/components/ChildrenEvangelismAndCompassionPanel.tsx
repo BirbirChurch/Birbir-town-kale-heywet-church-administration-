@@ -8,17 +8,21 @@ import {
   ChevronUp,
   Coins,
   Download,
+  Edit3,
   FileSpreadsheet,
   FileText,
   Filter,
+  Heart,
   HeartHandshake,
   Loader2,
+  Plus,
   Printer,
   RotateCcw,
   Save,
   Search,
   Sparkles,
   UserCheck,
+  UserPlus,
   Users,
   Wallet,
   X
@@ -351,8 +355,10 @@ interface ChildrenEvangelismPanelProps {
   churchChildren: ChurchChild[];
   studentsByClass: { [className: string]: Student[] };
   chapelList: string[];
+  classList?: string[];
   records: ChildEvangelismParticipationRecord[];
   onSaveRecords: (next: ChildEvangelismParticipationRecord[]) => void;
+  onRegisterNewChild?: (child: Omit<ChurchChild, 'id'>) => void;
 }
 
 const EVANG_STATUS_BADGE: Record<ChildEvangelismStatusKey, string> = {
@@ -559,8 +565,10 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
   churchChildren,
   studentsByClass,
   chapelList,
+  classList = [],
   records,
-  onSaveRecords
+  onSaveRecords,
+  onRegisterNewChild
 }) => {
   const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -576,6 +584,27 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Interactive Registration Form state ("የወንጌል አገልግሎት ተሳትፎ በልጆች — የመመዝገቢያ ቅጽ")
+  const [showEvangForm, setShowEvangForm] = useState(true);
+  const [evangEditingRecordId, setEvangEditingRecordId] = useState<number | null>(null);
+  const [evangLinkedChildId, setEvangLinkedChildId] = useState<number | undefined>(undefined);
+  const [evangChildCode, setEvangChildCode] = useState('');
+  const [evangName, setEvangName] = useState('');
+  const [evangGender, setEvangGender] = useState<'ወ' | 'ሴ'>('ወ');
+  const [evangAge, setEvangAge] = useState('');
+  const [evangChapel, setEvangChapel] = useState('');
+  const [evangClassName, setEvangClassName] = useState('');
+  const [evangParentName, setEvangParentName] = useState('');
+  const [evangPhone, setEvangPhone] = useState('');
+  const [evangStatus, setEvangStatus] = useState<ChildEvangelismStatusKey>('paying');
+  const [evangPledge, setEvangPledge] = useState('');
+  const [evangMonthly, setEvangMonthly] = useState<{ [key: string]: string }>({});
+  const [evangNotes, setEvangNotes] = useState('');
+  const [evangAlsoAddToRegistry, setEvangAlsoAddToRegistry] = useState(true);
+  const [showEvangSuggestions, setShowEvangSuggestions] = useState(false);
+  const evangNameInputRef = useRef<HTMLInputElement>(null);
+  const evangFormRef = useRef<HTMLDivElement>(null);
 
   // Blank-name picker state per blank row index
   const [blankQueries, setBlankQueries] = useState<Record<number, string>>({});
@@ -613,15 +642,21 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
     return { byId, byNorm };
   }, [yearRecords]);
 
-  // Build 1-to-1 rows sized exactly to the number of children
+  // Build 1-to-1 rows sized to all children + any standalone records registered directly via form
   const allChildRows: (ChildEvangelismExportRow & {
     profile: UnifiedChildProfile;
     savedRecord?: ChildEvangelismParticipationRecord;
   })[] = useMemo(() => {
-    return roster.map((child) => {
+    const matchedRecordIds = new Set<number>();
+    const rows: (ChildEvangelismExportRow & {
+      profile: UnifiedChildProfile;
+      savedRecord?: ChildEvangelismParticipationRecord;
+    })[] = roster.map((child) => {
       const saved =
         (child.linkedChildId ? recordByChildKey.byId.get(child.linkedChildId) : undefined) ||
         (child.normName ? recordByChildKey.byNorm.get(child.normName) : undefined);
+
+      if (saved) matchedRecordIds.add(saved.id);
 
       const monthly = saved?.monthlyPayments || {};
       const totalPaid = sumMonths(monthly);
@@ -656,7 +691,54 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
         savedRecord: saved
       };
     });
-  }, [roster, recordByChildKey]);
+
+    yearRecords.forEach((rec) => {
+      if (matchedRecordIds.has(rec.id)) return;
+      const monthly = rec.monthlyPayments || {};
+      const totalPaid = sumMonths(monthly);
+      const pledgedAmount = Number(rec.pledgedAmount) || 0;
+      const annualPledge = pledgedAmount * 12;
+      const balance = Math.max(0, annualPledge - totalPaid);
+      const gender: 'ወ' | 'ሴ' = isFemaleGender(rec.gender) ? 'ሴ' : 'ወ';
+      const normName = normalizeAmharicSearchText(rec.childName);
+      const profile: UnifiedChildProfile = {
+        rowKey: `evang-rec-${rec.id}`,
+        linkedChildId: rec.linkedChildId,
+        childCode: rec.childCode,
+        childName: rec.childName,
+        normName,
+        gender,
+        age: rec.age,
+        chapel: rec.chapel,
+        className: rec.className,
+        parentName: rec.parentName,
+        phone: rec.phone,
+        source: 'registry'
+      };
+      rows.unshift({
+        rowKey: profile.rowKey,
+        childCode: rec.childCode,
+        childName: rec.childName,
+        gender,
+        age: rec.age,
+        chapel: rec.chapel,
+        className: rec.className,
+        parentName: rec.parentName,
+        phone: rec.phone,
+        status: rec.status || (totalPaid > 0 || pledgedAmount > 0 ? 'paying' : 'not_participating'),
+        pledgedAmount,
+        monthlyPayments: monthly,
+        totalPaid,
+        annualPledge,
+        balance,
+        notes: rec.notes,
+        profile,
+        savedRecord: rec
+      });
+    });
+
+    return rows;
+  }, [roster, recordByChildKey, yearRecords]);
 
   // Totals across ALL children (100% of Children Ministry)
   const overallStats = useMemo(() => {
@@ -1065,6 +1147,169 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
       setIsExportingPdf(false);
       setPdfProgress('');
     }
+  };
+
+  // Registration Form helpers for Children Evangelism
+  const evangFormSuggestions = useMemo(() => {
+    const q = evangName.trim();
+    if (!q) return sortedSearchList.slice(0, 16).map((s) => s.profile);
+    const out: UnifiedChildProfile[] = [];
+    for (const item of sortedSearchList) {
+      if (matchesChildSearch(q, item.index)) {
+        out.push(item.profile);
+        if (out.length >= 18) break;
+      }
+    }
+    return out;
+  }, [evangName, sortedSearchList]);
+
+  const evangFormPledgeNum = Math.max(0, parseFloat(evangPledge) || 0);
+  const evangFormMonthlyObj = useMemo(() => {
+    const obj: { [K in EvangelismFiscalMonthKey]?: number } = {};
+    EVANGELISM_FISCAL_MONTH_LIST.forEach((m) => {
+      const val = Math.max(0, parseFloat(evangMonthly[m.key] || '') || 0);
+      if (val > 0) obj[m.key] = val;
+    });
+    return obj;
+  }, [evangMonthly]);
+  const evangFormTotalPaid = useMemo(() => sumMonths(evangFormMonthlyObj), [evangFormMonthlyObj]);
+  const evangFormAnnualPledge = evangFormPledgeNum * 12;
+
+  const resetEvangForm = () => {
+    setEvangEditingRecordId(null);
+    setEvangLinkedChildId(undefined);
+    setEvangChildCode('');
+    setEvangName('');
+    setEvangGender('ወ');
+    setEvangAge('');
+    setEvangChapel('');
+    setEvangClassName('');
+    setEvangParentName('');
+    setEvangPhone('');
+    setEvangStatus('paying');
+    setEvangPledge('');
+    setEvangMonthly({});
+    setEvangNotes('');
+    setEvangAlsoAddToRegistry(true);
+  };
+
+  const populateEvangFormFromProfile = (child: UnifiedChildProfile) => {
+    const existing =
+      (child.linkedChildId ? recordByChildKey.byId.get(child.linkedChildId) : undefined) ||
+      (child.normName ? recordByChildKey.byNorm.get(child.normName) : undefined);
+
+    setEvangEditingRecordId(existing ? existing.id : null);
+    setEvangLinkedChildId(child.linkedChildId);
+    setEvangChildCode(child.childCode || '');
+    setEvangName(child.childName);
+    setEvangGender(child.gender);
+    setEvangAge(child.age !== undefined && child.age !== null ? String(child.age) : '');
+    setEvangChapel(child.chapel || '');
+    setEvangClassName(child.className || '');
+    setEvangParentName(child.parentName || '');
+    setEvangPhone(child.phone || '');
+    setEvangNotes(existing?.notes || '');
+    setEvangPledge(existing?.pledgedAmount ? String(existing.pledgedAmount) : '');
+
+    const monthStrings: { [key: string]: string } = {};
+    EVANGELISM_FISCAL_MONTH_LIST.forEach((m) => {
+      const val = existing?.monthlyPayments?.[m.key];
+      if (val && val > 0) monthStrings[m.key] = String(val);
+    });
+    setEvangMonthly(monthStrings);
+
+    if (existing?.status && existing.status !== 'not_participating') {
+      setEvangStatus(existing.status);
+    } else {
+      setEvangStatus('paying');
+    }
+    setShowEvangSuggestions(false);
+  };
+
+  const loadEvangRowIntoForm = (
+    row: ChildEvangelismExportRow & {
+      profile: UnifiedChildProfile;
+      savedRecord?: ChildEvangelismParticipationRecord;
+    }
+  ) => {
+    populateEvangFormFromProfile(row.profile);
+    if (row.savedRecord) {
+      setEvangEditingRecordId(row.savedRecord.id);
+      setEvangStatus(row.status === 'not_participating' ? 'paying' : row.status);
+    }
+    setShowEvangForm(true);
+    window.setTimeout(() => {
+      evangFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleSubmitEvangForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = evangName.trim();
+    if (!cleanName) {
+      showNotice(t('እባክዎ የልጁን ሙሉ ስም ያስገቡ!', 'Please enter child full name!'));
+      return;
+    }
+
+    const norm = normalizeAmharicSearchText(cleanName);
+    const rosterMatch =
+      (evangLinkedChildId
+        ? roster.find((r) => r.linkedChildId === evangLinkedChildId)
+        : undefined) ||
+      roster.find((r) => r.normName === norm);
+
+    const parsedAge = evangAge.trim() ? (isNaN(Number(evangAge)) ? evangAge.trim() : Number(evangAge)) : undefined;
+
+    if (!rosterMatch && evangAlsoAddToRegistry && onRegisterNewChild) {
+      onRegisterNewChild({
+        name: cleanName,
+        gender: evangGender,
+        age: parsedAge !== undefined ? parsedAge : 7,
+        chapel: evangChapel || chapelList[0] || '',
+        parentName: evangParentName.trim() || undefined,
+        phone: evangPhone.trim() || undefined,
+        residence: 'ብርብር ከተማ',
+        notes: 'በወንጌል አገልግሎት ተሳትፎ መመዝገቢያ ቅጽ የተመዘገበ',
+        registeredDate: new Date().toISOString().split('T')[0]
+      });
+    }
+
+    const profile: UnifiedChildProfile = rosterMatch || {
+      rowKey: `manual-${Date.now()}`,
+      linkedChildId: evangLinkedChildId,
+      childCode: evangChildCode || undefined,
+      childName: cleanName,
+      normName: norm,
+      gender: evangGender,
+      age: parsedAge,
+      chapel: evangChapel || undefined,
+      className: evangClassName || undefined,
+      parentName: evangParentName.trim() || undefined,
+      phone: evangPhone.trim() || undefined,
+      source: 'registry'
+    };
+
+    upsertChildEvangRecord(profile, {
+      childName: cleanName,
+      gender: evangGender,
+      age: parsedAge,
+      chapel: evangChapel || profile.chapel,
+      className: evangClassName || profile.className,
+      parentName: evangParentName.trim() || profile.parentName,
+      phone: evangPhone.trim() || profile.phone,
+      status: evangStatus,
+      pledgedAmount: evangFormPledgeNum,
+      monthlyPayments: evangFormMonthlyObj,
+      notes: evangNotes.trim() || undefined
+    });
+
+    showNotice(
+      t(
+        `✓ «${cleanName}» በወንጌል አገልግሎት ተሳትፎ በልጆች ቅጽ በተሳካ ሁኔታ ተመዝግቧል!`,
+        `✓ Registered "${cleanName}" in Children Evangelism Participation!`
+      )
+    );
+    resetEvangForm();
   };
 
   return (
@@ -1616,8 +1861,10 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
                   ጠቅላላ
                 </th>
                 <th className="py-2.5 px-2 text-right border-r border-slate-200 w-20">ቀሪ</th>
-                {viewMode === 'blank_names' && (
+                {viewMode === 'blank_names' ? (
                   <th className="py-2.5 px-2 text-center w-20">አስቀምጥ</th>
+                ) : (
+                  <th className="py-2.5 px-2 text-center w-16 print:hidden">ቅጽ</th>
                 )}
               </tr>
             </thead>
@@ -1757,8 +2004,19 @@ export const ChildrenEvangelismPanel: React.FC<ChildrenEvangelismPanelProps> = (
                       <td className="px-2 py-1.5 text-right font-extrabold text-emerald-800 bg-emerald-50/50 border-r border-slate-100 tabular-nums">
                         {row.totalPaid > 0 ? row.totalPaid.toLocaleString() : '—'}
                       </td>
-                      <td className="px-2 py-1.5 text-right font-bold text-amber-800 tabular-nums">
+                      <td className="px-2 py-1.5 text-right font-bold text-amber-800 border-r border-slate-100 tabular-nums">
                         {row.annualPledge > 0 ? row.balance.toLocaleString() : '—'}
+                      </td>
+                      <td className="px-2 py-1.5 text-center print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => loadEvangRowIntoForm(row)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-900 text-[10px] font-extrabold cursor-pointer"
+                          title={t('በመመዝገቢያ ቅጽ ውስጥ አስተካክል', 'Edit in Registration Form')}
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>{t('ቅጽ', 'Form')}</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -1845,9 +2103,11 @@ interface ChildrenCompassionPanelProps {
   churchChildren: ChurchChild[];
   studentsByClass: { [className: string]: Student[] };
   chapelList: string[];
+  classList?: string[];
   records: ChildCompassionRecord[];
   onSaveRecords: (next: ChildCompassionRecord[]) => void;
   onSyncChildBeneficiariesToLoveCompassion?: (beneficiaries: CompassionBeneficiaryRecord[]) => number;
+  onRegisterNewChild?: (child: Omit<ChurchChild, 'id'>) => void;
 }
 
 const COMPASSION_AID_CATEGORIES: string[] = [
@@ -2075,9 +2335,11 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
   churchChildren,
   studentsByClass,
   chapelList,
+  classList = [],
   records,
   onSaveRecords,
-  onSyncChildBeneficiariesToLoveCompassion
+  onSyncChildBeneficiariesToLoveCompassion,
+  onRegisterNewChild
 }) => {
   const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -2093,6 +2355,29 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Interactive Registration Form state ("የፍቅር አገልግሎት በልጆች — የመመዝገቢያ ቅጽ")
+  const [showCompForm, setShowCompForm] = useState(true);
+  const [compEditingRecordId, setCompEditingRecordId] = useState<number | null>(null);
+  const [compLinkedChildId, setCompLinkedChildId] = useState<number | undefined>(undefined);
+  const [compChildCode, setCompChildCode] = useState('');
+  const [compName, setCompName] = useState('');
+  const [compGender, setCompGender] = useState<'ወ' | 'ሴ'>('ወ');
+  const [compAge, setCompAge] = useState('');
+  const [compChapel, setCompChapel] = useState('');
+  const [compClassName, setCompClassName] = useState('');
+  const [compParentName, setCompParentName] = useState('');
+  const [compPhone, setCompPhone] = useState('');
+  const [compRole, setCompRole] = useState<ChildCompassionRoleKey>('supporter');
+  const [compAidCategory, setCompAidCategory] = useState<string>(COMPASSION_AID_CATEGORIES[0]);
+  const [compAmount, setCompAmount] = useState('');
+  const [compStatus, setCompStatus] = useState('ንቁ ተሳታፊ');
+  const [compMonthly, setCompMonthly] = useState<{ [key: string]: string }>({});
+  const [compNotes, setCompNotes] = useState('');
+  const [compAlsoAddToRegistry, setCompAlsoAddToRegistry] = useState(true);
+  const [showCompSuggestions, setShowCompSuggestions] = useState(false);
+  const compNameInputRef = useRef<HTMLInputElement>(null);
+  const compFormRef = useRef<HTMLDivElement>(null);
 
   const [blankQueries, setBlankQueries] = useState<Record<number, string>>({});
   const [blankPicked, setBlankPicked] = useState<Record<number, UnifiedChildProfile>>({});
@@ -2129,15 +2414,21 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
     return { byId, byNorm };
   }, [yearRecords]);
 
-  // 1-to-1 rows sized to ALL children
+  // 1-to-1 rows sized to ALL children + any standalone records registered directly via form
   const allChildRows: (ChildCompassionExportRow & {
     profile: UnifiedChildProfile;
     savedRecord?: ChildCompassionRecord;
   })[] = useMemo(() => {
-    return roster.map((child) => {
+    const matchedRecordIds = new Set<number>();
+    const rows: (ChildCompassionExportRow & {
+      profile: UnifiedChildProfile;
+      savedRecord?: ChildCompassionRecord;
+    })[] = roster.map((child) => {
       const saved =
         (child.linkedChildId ? recordByChildKey.byId.get(child.linkedChildId) : undefined) ||
         (child.normName ? recordByChildKey.byNorm.get(child.normName) : undefined);
+
+      if (saved) matchedRecordIds.add(saved.id);
 
       const monthly = saved?.monthlyPayments || {};
       const monthSum = sumMonths(monthly);
@@ -2176,7 +2467,53 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
         savedRecord: saved
       };
     });
-  }, [roster, recordByChildKey]);
+
+    yearRecords.forEach((rec) => {
+      if (matchedRecordIds.has(rec.id)) return;
+      const monthly = rec.monthlyPayments || {};
+      const monthSum = sumMonths(monthly);
+      const amount = Number(rec.amount) || 0;
+      const totalAnnualAmount = monthSum > 0 ? monthSum : amount;
+      const gender: 'ወ' | 'ሴ' = isFemaleGender(rec.gender) ? 'ሴ' : 'ወ';
+      const normName = normalizeAmharicSearchText(rec.childName);
+      const profile: UnifiedChildProfile = {
+        rowKey: `comp-rec-${rec.id}`,
+        linkedChildId: rec.linkedChildId,
+        childCode: rec.childCode,
+        childName: rec.childName,
+        normName,
+        gender,
+        age: rec.age,
+        chapel: rec.chapel,
+        className: rec.className,
+        parentName: rec.parentName,
+        phone: rec.phone,
+        source: 'registry'
+      };
+      rows.unshift({
+        rowKey: profile.rowKey,
+        childCode: rec.childCode,
+        childName: rec.childName,
+        gender,
+        age: rec.age,
+        chapel: rec.chapel,
+        className: rec.className,
+        parentName: rec.parentName,
+        phone: rec.phone,
+        role: rec.role || 'supporter',
+        aidCategory: rec.aidCategory || COMPASSION_AID_CATEGORIES[0],
+        amount,
+        monthlyPayments: monthly,
+        totalAnnualAmount,
+        status: rec.status || 'ንቁ ተሳታፊ',
+        notes: rec.notes,
+        profile,
+        savedRecord: rec
+      });
+    });
+
+    return rows;
+  }, [roster, recordByChildKey, yearRecords]);
 
   const overallStats = useMemo(() => {
     let totalMale = 0;
@@ -2637,6 +2974,174 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
     }
   };
 
+  // Registration Form helpers for Children Love & Compassion Service
+  const compFormSuggestions = useMemo(() => {
+    const q = compName.trim();
+    if (!q) return sortedSearchList.slice(0, 16).map((s) => s.profile);
+    const out: UnifiedChildProfile[] = [];
+    for (const item of sortedSearchList) {
+      if (matchesChildSearch(q, item.index)) {
+        out.push(item.profile);
+        if (out.length >= 18) break;
+      }
+    }
+    return out;
+  }, [compName, sortedSearchList]);
+
+  const compFormAmountNum = Math.max(0, parseFloat(compAmount) || 0);
+  const compFormMonthlyObj = useMemo(() => {
+    const obj: { [K in EvangelismFiscalMonthKey]?: number } = {};
+    EVANGELISM_FISCAL_MONTH_LIST.forEach((m) => {
+      const val = Math.max(0, parseFloat(compMonthly[m.key] || '') || 0);
+      if (val > 0) obj[m.key] = val;
+    });
+    return obj;
+  }, [compMonthly]);
+  const compFormMonthSum = useMemo(() => sumMonths(compFormMonthlyObj), [compFormMonthlyObj]);
+  const compFormAnnualTotal = compFormMonthSum > 0 ? compFormMonthSum : compFormAmountNum;
+
+  const resetCompForm = () => {
+    setCompEditingRecordId(null);
+    setCompLinkedChildId(undefined);
+    setCompChildCode('');
+    setCompName('');
+    setCompGender('ወ');
+    setCompAge('');
+    setCompChapel('');
+    setCompClassName('');
+    setCompParentName('');
+    setCompPhone('');
+    setCompRole('supporter');
+    setCompAidCategory(COMPASSION_AID_CATEGORIES[0]);
+    setCompAmount('');
+    setCompStatus('ንቁ ተሳታፊ');
+    setCompMonthly({});
+    setCompNotes('');
+    setCompAlsoAddToRegistry(true);
+  };
+
+  const populateCompFormFromProfile = (child: UnifiedChildProfile) => {
+    const existing =
+      (child.linkedChildId ? recordByChildKey.byId.get(child.linkedChildId) : undefined) ||
+      (child.normName ? recordByChildKey.byNorm.get(child.normName) : undefined);
+
+    setCompEditingRecordId(existing ? existing.id : null);
+    setCompLinkedChildId(child.linkedChildId);
+    setCompChildCode(child.childCode || '');
+    setCompName(child.childName);
+    setCompGender(child.gender);
+    setCompAge(child.age !== undefined && child.age !== null ? String(child.age) : '');
+    setCompChapel(child.chapel || '');
+    setCompClassName(child.className || '');
+    setCompParentName(child.parentName || '');
+    setCompPhone(child.phone || '');
+    const nextRole =
+      existing?.role && existing.role !== 'unassigned' ? existing.role : 'supporter';
+    setCompRole(nextRole);
+    setCompAidCategory(existing?.aidCategory || COMPASSION_AID_CATEGORIES[0]);
+    setCompAmount(existing?.amount ? String(existing.amount) : '');
+    setCompStatus(
+      existing?.status || (nextRole === 'supporter' ? 'ንቁ ተሳታፊ' : 'በድጋፍ ላይ')
+    );
+    setCompNotes(existing?.notes || '');
+
+    const monthStrings: { [key: string]: string } = {};
+    EVANGELISM_FISCAL_MONTH_LIST.forEach((m) => {
+      const val = existing?.monthlyPayments?.[m.key];
+      if (val && val > 0) monthStrings[m.key] = String(val);
+    });
+    setCompMonthly(monthStrings);
+    setShowCompSuggestions(false);
+  };
+
+  const loadCompRowIntoForm = (
+    row: ChildCompassionExportRow & {
+      profile: UnifiedChildProfile;
+      savedRecord?: ChildCompassionRecord;
+    }
+  ) => {
+    populateCompFormFromProfile(row.profile);
+    if (row.savedRecord) {
+      setCompEditingRecordId(row.savedRecord.id);
+      setCompRole(row.role === 'unassigned' ? 'supporter' : row.role);
+    }
+    setShowCompForm(true);
+    window.setTimeout(() => {
+      compFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleSubmitCompForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = compName.trim();
+    if (!cleanName) {
+      showNotice(t('እባክዎ የልጁን ሙሉ ስም ያስገቡ!', 'Please enter child full name!'));
+      return;
+    }
+
+    const norm = normalizeAmharicSearchText(cleanName);
+    const rosterMatch =
+      (compLinkedChildId
+        ? roster.find((r) => r.linkedChildId === compLinkedChildId)
+        : undefined) ||
+      roster.find((r) => r.normName === norm);
+
+    const parsedAge = compAge.trim() ? (isNaN(Number(compAge)) ? compAge.trim() : Number(compAge)) : undefined;
+
+    if (!rosterMatch && compAlsoAddToRegistry && onRegisterNewChild) {
+      onRegisterNewChild({
+        name: cleanName,
+        gender: compGender,
+        age: parsedAge !== undefined ? parsedAge : 7,
+        chapel: compChapel || chapelList[0] || '',
+        parentName: compParentName.trim() || undefined,
+        phone: compPhone.trim() || undefined,
+        residence: 'ብርብር ከተማ',
+        notes: 'በፍቅር አገልግሎት በልጆች መመዝገቢያ ቅጽ የተመዘገበ',
+        registeredDate: new Date().toISOString().split('T')[0]
+      });
+    }
+
+    const profile: UnifiedChildProfile = rosterMatch || {
+      rowKey: `comp-manual-${Date.now()}`,
+      linkedChildId: compLinkedChildId,
+      childCode: compChildCode || undefined,
+      childName: cleanName,
+      normName: norm,
+      gender: compGender,
+      age: parsedAge,
+      chapel: compChapel || undefined,
+      className: compClassName || undefined,
+      parentName: compParentName.trim() || undefined,
+      phone: compPhone.trim() || undefined,
+      source: 'registry'
+    };
+
+    upsertChildCompassionRecord(profile, {
+      childName: cleanName,
+      gender: compGender,
+      age: parsedAge,
+      chapel: compChapel || profile.chapel,
+      className: compClassName || profile.className,
+      parentName: compParentName.trim() || profile.parentName,
+      phone: compPhone.trim() || profile.phone,
+      role: compRole,
+      aidCategory: compAidCategory,
+      amount: compFormAmountNum,
+      monthlyPayments: compFormMonthlyObj,
+      status: compStatus.trim() || (compRole === 'supporter' ? 'ንቁ ተሳታፊ' : 'በድጋፍ ላይ'),
+      notes: compNotes.trim() || undefined
+    });
+
+    showNotice(
+      t(
+        `✓ «${cleanName}» በፍቅር አገልግሎት በልጆች ቅጽ በተሳካ ሁኔታ ተመዝግቧል!`,
+        `✓ Registered "${cleanName}" in Children Love & Compassion Service!`
+      )
+    );
+    resetCompForm();
+  };
+
   return (
     <div className="space-y-5">
       {/* Header Banner */}
@@ -2651,8 +3156,8 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
             </div>
             <h3 className="text-lg sm:text-xl font-extrabold text-white">
               {t(
-                'የልጆች አገልግሎት — የፍቅርና ርኅራሄ አገልግሎት መዝገብ',
-                'Children Ministry — Love & Compassion Service Registry'
+                'የፍቅር አገልግሎት በልጆች — የርኅራሄና ድጋፍ መዝገብ',
+                'Children Love & Compassion Service Registry'
               )}
             </h3>
             <p className="text-xs text-rose-100/90 max-w-3xl leading-relaxed">
@@ -2663,6 +3168,22 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCompForm((v) => !v);
+                if (!showCompForm) {
+                  window.setTimeout(
+                    () => compFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                    60
+                  );
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{t('የልጅ መመዝገቢያ ቅጽ', 'Registration Form')}</span>
+            </button>
             {onSyncChildBeneficiariesToLoveCompassion && (
               <button
                 type="button"
@@ -2688,6 +3209,455 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
           </div>
         </div>
       </div>
+
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2 print:hidden">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* Dedicated Children Love & Compassion Registration Form ("የፍቅር አገልግሎት በልጆች — የመመዝገቢያ ቅጽ") */}
+      <section
+        ref={compFormRef}
+        className="bg-white border-2 border-rose-200 rounded-2xl shadow-xs overflow-hidden print:hidden"
+      >
+        <div className="px-5 py-3.5 bg-gradient-to-r from-rose-50 via-white to-pink-50 border-b border-rose-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-rose-800 text-white flex items-center justify-center shrink-0">
+              <Heart className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-900">
+                {compEditingRecordId
+                  ? t(
+                      `የልጁን የፍቅር አገልግሎት መረጃ ማስተካከያ (${compName})`,
+                      `Update Love & Compassion Record (${compName})`
+                    )
+                  : t(
+                      'የፍቅር አገልግሎት በልጆች — የመመዝገቢያ ቅጽ',
+                      'Children Love & Compassion Service — Registration Form'
+                    )}
+              </h4>
+              <p className="text-[11px] text-slate-600">
+                {t(
+                  'ልጅን ከቋት በመምረጥ ወይም አዲስ በመመዝገብ ምድብ (ለጋሽ / ቋሚ ተረጂ / ጊዜያዊ ተረጂ)፣ የድጋፍ ዘርፍ እና ወርሃዊ መጠን (ሐምሌ–ሰኔ) ያስገቡ።',
+                  'Select a child or register a new child, assign supporter/beneficiary role, aid category, and monthly amounts.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {compLinkedChildId !== undefined && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold">
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>{t('ከልጆች ቋት ተገናኝቷል', 'Linked to Registry')}</span>
+                {compChildCode ? ` (${compChildCode})` : ''}
+              </span>
+            )}
+            {(compEditingRecordId !== null || compName || compAmount) && (
+              <button
+                type="button"
+                onClick={resetCompForm}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t('ቅጹን አጽዳ', 'Clear Form')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowCompForm((v) => !v)}
+              className="px-3 py-1.5 rounded-xl bg-rose-900 hover:bg-rose-800 text-white text-xs font-extrabold cursor-pointer"
+            >
+              {showCompForm ? t('ቅጹን እጠፍ', 'Collapse Form') : t('ቅጹን ክፈት', 'Open Form')}
+            </button>
+          </div>
+        </div>
+
+        {showCompForm && (
+          <form onSubmit={handleSubmitCompForm} className="p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 text-xs">
+              <div className="sm:col-span-2 lg:col-span-4 relative">
+                <label className="block font-extrabold text-slate-700 mb-1">
+                  {t('የልጁ ሙሉ ስም * (ከቋት ይምረጡ ወይም አዲስ ይጻፉ)', 'Child Full Name * (Select or Type New)')}
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={compNameInputRef}
+                    type="text"
+                    required
+                    value={compName}
+                    onFocus={() => setShowCompSuggestions(true)}
+                    onBlur={() => window.setTimeout(() => setShowCompSuggestions(false), 180)}
+                    onChange={(e) => {
+                      setCompName(e.target.value);
+                      setCompLinkedChildId(undefined);
+                      setCompChildCode('');
+                      setShowCompSuggestions(true);
+                    }}
+                    placeholder={t(
+                      `የልጁን ስም ይጻፉ... (${roster.length.toLocaleString()} ልጆች)`,
+                      'Type child name or pick from list...'
+                    )}
+                    className="w-full pl-8 pr-8 py-2 border border-rose-300 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-rose-600 bg-white"
+                  />
+                  {compName && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        resetCompForm();
+                        setShowCompSuggestions(true);
+                        compNameInputRef.current?.focus();
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <AnchorDropdownPortal
+                  anchorRef={compNameInputRef}
+                  isOpen={showCompSuggestions && compFormSuggestions.length > 0}
+                  minWidth={340}
+                >
+                  <div className="px-3 py-1.5 bg-rose-50 text-[10px] font-extrabold text-rose-900 flex items-center justify-between sticky top-0">
+                    <span>{t('ከልጆች ቋት ይምረጡ', 'Select from Children Registry')}</span>
+                    <span>{roster.length.toLocaleString()}</span>
+                  </div>
+                  {compFormSuggestions.map((child) => {
+                    const existingRec =
+                      (child.linkedChildId ? recordByChildKey.byId.get(child.linkedChildId) : undefined) ||
+                      (child.normName ? recordByChildKey.byNorm.get(child.normName) : undefined);
+                    return (
+                      <button
+                        key={child.rowKey}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          populateCompFormFromProfile(child);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-rose-50 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 break-words leading-snug">
+                            {child.childName}
+                          </div>
+                          <div className="text-[10px] text-slate-500 break-words leading-snug">
+                            {child.gender === 'ሴ' ? 'ሴት' : 'ወንድ'}
+                            {child.age ? ` · ዕድሜ ${child.age}` : ''}
+                            {child.chapel ? ` · ${child.chapel}` : ''}
+                            {child.className ? ` · ${child.className}` : ''}
+                          </div>
+                        </div>
+                        {existingRec && existingRec.role !== 'unassigned' ? (
+                          <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 text-[10px] font-bold shrink-0">
+                            {CHILD_COMPASSION_ROLE_LABEL_AM[existingRec.role]}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-[10px] font-bold shrink-0">
+                            {t('ምረጥ', 'Select')}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </AnchorDropdownPortal>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block font-extrabold text-slate-700 mb-1">{t('ጾታ', 'Gender')}</label>
+                <select
+                  value={compGender}
+                  onChange={(e) => setCompGender(e.target.value === 'ሴ' ? 'ሴ' : 'ወ')}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold bg-white"
+                >
+                  <option value="ወ">{t('ወንድ (ወ)', 'Male (ወ)')}</option>
+                  <option value="ሴ">{t('ሴት (ሴ)', 'Female (ሴ)')}</option>
+                </select>
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block font-extrabold text-slate-700 mb-1">{t('ዕድሜ', 'Age')}</label>
+                <input
+                  type="text"
+                  value={compAge}
+                  onChange={(e) => setCompAge(e.target.value)}
+                  placeholder="ዕድሜ"
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="lg:col-span-3">
+                <label className="block font-extrabold text-slate-700 mb-1">{t('ቻፕል', 'Chapel')}</label>
+                <select
+                  value={compChapel}
+                  onChange={(e) => setCompChapel(e.target.value)}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold bg-white"
+                >
+                  <option value="">{t('-- ቻፕል ይምረጡ --', '-- Select Chapel --')}</option>
+                  {chapelList.map((ch) => (
+                    <option key={ch} value={ch}>
+                      {ch}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block font-extrabold text-slate-700 mb-1">
+                  {t('የሰንበት ክፍል (አማራጭ)', 'Class (Optional)')}
+                </label>
+                {classList.length > 0 ? (
+                  <select
+                    value={compClassName}
+                    onChange={(e) => setCompClassName(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold bg-white"
+                  >
+                    <option value="">{t('-- ክፍል --', '-- Class --')}</option>
+                    {classList.map((cl) => (
+                      <option key={cl} value={cl}>
+                        {cl}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={compClassName}
+                    onChange={(e) => setCompClassName(e.target.value)}
+                    placeholder="ምሳሌ፦ 1ኛ ክፍል ሀ"
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold"
+                  />
+                )}
+              </div>
+
+              <div className="lg:col-span-3">
+                <label className="block font-extrabold text-slate-700 mb-1">
+                  {t('የወላጅ / አሳዳጊ ስም', 'Parent / Guardian Name')}
+                </label>
+                <input
+                  type="text"
+                  value={compParentName}
+                  onChange={(e) => setCompParentName(e.target.value)}
+                  placeholder={t('የወላጅ ሙሉ ስም...', 'Parent name...')}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block font-extrabold text-slate-700 mb-1">{t('ስልክ ቁጥር', 'Phone')}</label>
+                <input
+                  type="tel"
+                  value={compPhone}
+                  onChange={(e) => setCompPhone(e.target.value)}
+                  placeholder="09..."
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="lg:col-span-3">
+                <label className="block font-extrabold text-slate-700 mb-1">
+                  {t('የፍቅር አገልግሎት ምድብ', 'Service Role')}
+                </label>
+                <select
+                  value={compRole}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as ChildCompassionRoleKey;
+                    setCompRole(nextRole);
+                    setCompStatus(
+                      nextRole === 'unassigned'
+                        ? 'ያልተመዘገበ'
+                        : nextRole === 'supporter'
+                          ? 'ንቁ ተሳታፊ'
+                          : 'በድጋፍ ላይ'
+                    );
+                  }}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold bg-white"
+                >
+                  {(Object.keys(CHILD_COMPASSION_ROLE_LABEL_AM) as ChildCompassionRoleKey[]).map((k) => (
+                    <option key={k} value={k}>
+                      {CHILD_COMPASSION_ROLE_LABEL_AM[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block font-extrabold text-slate-700 mb-1">
+                  {t('የድጋፍ / ልግስና ዘርፍ', 'Aid / Giving Category')}
+                </label>
+                <select
+                  value={compAidCategory}
+                  onChange={(e) => setCompAidCategory(e.target.value)}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-xl font-bold bg-white"
+                >
+                  {COMPASSION_AID_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block font-extrabold text-slate-700 mb-1">
+                  {t('መጠን (ብር)', 'Amount (Birr)')}
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={compAmount}
+                    onChange={(e) => setCompAmount(e.target.value)}
+                    placeholder="0"
+                    className="w-full pl-3 pr-10 py-2 border border-rose-300 bg-rose-50/40 rounded-xl font-extrabold text-rose-950 focus:outline-none focus:ring-2 focus:ring-rose-600"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-500">
+                    ብር
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 12-Month Grid (Hamle to Sene) */}
+            <div className="bg-rose-50/40 border border-rose-200/80 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-extrabold text-slate-900">
+                  {t(
+                    'ከሐምሌ እስከ ሰኔ ወርሃዊ የፍቅርና ርኅራሄ ልግስና / ድጋፍ መሙያ (በብር)',
+                    'Monthly Giving / Aid Breakdown Hamle to Sene (ETB)'
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {compFormAmountNum > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: { [key: string]: string } = { ...compMonthly };
+                        EVANGELISM_FISCAL_MONTH_LIST.forEach((m) => {
+                          if (!(Number(next[m.key]) > 0)) {
+                            next[m.key] = String(compFormAmountNum);
+                          }
+                        });
+                        setCompMonthly(next);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-950 text-[11px] font-extrabold cursor-pointer"
+                    >
+                      <Heart className="w-3 h-3" />
+                      <span>{t('ያልተሞሉ ወራትን በመጠን ሙላ', 'Fill Empty Months with Amount')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCompMonthly({})}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 text-[11px] font-bold cursor-pointer"
+                  >
+                    {t('ወራትን አጽዳ', 'Clear Months')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                {EVANGELISM_FISCAL_MONTH_LIST.map((m, idx) => {
+                  const rawVal = compMonthly[m.key] || '';
+                  const isPaid = (Number(rawVal) || 0) > 0;
+                  return (
+                    <div
+                      key={m.key}
+                      className={`rounded-xl border p-2 transition-colors ${
+                        isPaid ? 'bg-emerald-50/70 border-emerald-300' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-extrabold text-slate-800">
+                          {idx + 1}. {m.shortAm}
+                        </label>
+                        {compFormAmountNum > 0 && !isPaid && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCompMonthly((prev) => ({
+                                ...prev,
+                                [m.key]: String(compFormAmountNum)
+                              }))
+                            }
+                            className="text-[10px] font-extrabold text-rose-700 hover:underline cursor-pointer"
+                          >
+                            +{compFormAmountNum}
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={rawVal}
+                        onChange={(e) =>
+                          setCompMonthly((prev) => ({ ...prev, [m.key]: e.target.value }))
+                        }
+                        placeholder="0"
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg bg-white text-xs font-extrabold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-600"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-rose-200/70 text-xs">
+                <div className="flex flex-wrap items-center gap-4 font-bold text-slate-700 tabular-nums">
+                  <span>
+                    {t('ጠቅላላ ዓመታዊ መጠን፦', 'Total Annual Amount:')}{' '}
+                    <strong className="text-emerald-800 text-sm">
+                      {compFormAnnualTotal.toLocaleString()} {t('ብር', 'ETB')}
+                    </strong>
+                  </span>
+                  {compLinkedChildId === undefined &&
+                    compName.trim() !== '' &&
+                    !roster.some((r) => r.normName === normalizeAmharicSearchText(compName)) &&
+                    onRegisterNewChild && (
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={compAlsoAddToRegistry}
+                          onChange={(e) => setCompAlsoAddToRegistry(e.target.checked)}
+                          className="rounded border-rose-400 text-rose-700"
+                        />
+                        <span>{t('አዲሱን ልጅ በዋናው የልጆች ቋት (0–14) ውስጥም አካትት', 'Also add new child to Children Registry')}</span>
+                      </label>
+                    )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+                  <input
+                    type="text"
+                    value={compNotes}
+                    onChange={(e) => setCompNotes(e.target.value)}
+                    placeholder={t('ማስታወሻ (አማራጭ)...', 'Optional notes...')}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium min-w-[160px] bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>
+                      {compEditingRecordId
+                        ? t('ለውጡን አስቀምጥ', 'Update Record')
+                        : t('በፍቅር አገልግሎት መዝግብ', 'Register Love & Compassion')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+        )}
+      </section>
 
       {/* KPIs & Summary Breakdown */}
       <div ref={summaryRef} className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
@@ -3172,8 +4142,10 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
                 <th className="py-2.5 px-2 text-right border-r border-slate-200 bg-emerald-50 text-emerald-950 w-20">
                   ጠቅላላ
                 </th>
-                {viewMode === 'blank_names' && (
+                {viewMode === 'blank_names' ? (
                   <th className="py-2.5 px-2 text-center w-20">አስቀምጥ</th>
+                ) : (
+                  <th className="py-2.5 px-2 text-center w-16 print:hidden">ቅጽ</th>
                 )}
               </tr>
             </thead>
@@ -3330,6 +4302,17 @@ export const ChildrenCompassionPanel: React.FC<ChildrenCompassionPanelProps> = (
                       ))}
                       <td className="px-2 py-1.5 text-right font-extrabold text-emerald-800 bg-emerald-50/50 border-r border-slate-100 tabular-nums">
                         {row.totalAnnualAmount > 0 ? row.totalAnnualAmount.toLocaleString() : '—'}
+                      </td>
+                      <td className="px-2 py-1.5 text-center print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => loadCompRowIntoForm(row)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-[10px] font-extrabold cursor-pointer"
+                          title={t('በመመዝገቢያ ቅጽ ውስጥ አስተካክል', 'Edit in Registration Form')}
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>{t('ቅጽ', 'Form')}</span>
+                        </button>
                       </td>
                     </tr>
                   );
