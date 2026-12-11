@@ -453,128 +453,142 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   }
 
   return (
-    <div className="max-w-4xl mx-auto py-6 px-4 sm:px-6 w-full">
+    <div className="max-w-6xl mx-auto px-2 sm:px-4 w-full">
       {!activeMode ? (
         <div className="space-y-5">
-          {/* Rich Royal Portal Header with Church Logo */}
-          <div className="bg-gradient-to-br from-blue-950 via-indigo-900 to-slate-900 text-white border border-indigo-800/80 border-b-2 border-b-amber-400/70 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
-            <div className="flex items-center gap-4 min-w-0">
-              <ChurchLogoBadge className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl" />
-              <div className="min-w-0">
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                  {t('የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን', 'Birbir Town Kale Heywet Church')}
-                </h2>
-                <p className="text-xs text-blue-100/85 mt-1 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>
-                    {t(
-                      'የአጥቢያ ቤተ ክርስቲያን መዋቅር — እያንዳንዱ አገልግሎት በራሱ ገጽ እና መግቢያ ቁልፍ (PIN)',
-                      'Local Church Structure — Independent workspace & PIN login for every ministry & chapel'
-                    )}
-                  </span>
-                </p>
-                <DualLiveClock variant="login" />
+          {/* Authoritative Church Hero Header: Primary identity locked cleanly at top, utility bar below so text-weight scaling never drops or squeezes the church name */}
+          <section className="bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white border border-indigo-800/80 border-b-2 border-b-amber-400/80 rounded-2xl shadow-lg overflow-hidden">
+            {/* Tier 1: Primary Church Identity & Live Clock */}
+            <div className="px-5 sm:px-7 pt-5 sm:pt-6 pb-4 border-b border-white/10">
+              <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+                <ChurchLogoBadge className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shrink-0 ring-2 ring-amber-400/40 shadow-md" />
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-[clamp(18px,2.4vw,28px)] font-extrabold text-white tracking-tight leading-tight sm:whitespace-nowrap">
+                    {t('የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን', 'Birbir Town Kale Heywet Church')}
+                  </h1>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <p className="text-xs sm:text-[13px] text-blue-100/85 flex items-center gap-1.5 leading-snug">
+                      <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>
+                        {t(
+                          'የአጥቢያ ቤተ ክርስቲያን መዋቅር — እያንዳንዱ አገልግሎት በራሱ ገጽ እና መግቢያ ቁልፍ (PIN)',
+                          'Local Church Structure — Independent workspace & PIN login for every ministry & chapel'
+                        )}
+                      </span>
+                    </p>
+                    <DualLiveClock variant="login" className="!mt-0 shrink-0" />
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {/* Bilingual Language Switcher */}
-              <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-xl p-0.5">
-                <Globe className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5" />
-                <button
-                  type="button"
-                  onClick={() => setLang('am')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                    lang === 'am' ? 'bg-amber-400 text-slate-950' : 'text-white hover:bg-white/10'
-                  }`}
-                >
-                  አማርኛ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLang('en')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                    lang === 'en' ? 'bg-amber-400 text-slate-950' : 'text-white hover:bg-white/10'
-                  }`}
-                >
-                  English
-                </button>
+            {/* Tier 2: Dedicated Single-Line Preferences & Admin Toolbar */}
+            <div className="px-5 sm:px-7 py-3 bg-slate-950/55 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Bilingual Language Switcher */}
+                <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-xl p-0.5">
+                  <Globe className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => setLang('am')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                      lang === 'am' ? 'bg-amber-400 text-slate-950' : 'text-white hover:bg-white/10'
+                    }`}
+                  >
+                    አማርኛ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                      lang === 'en' ? 'bg-amber-400 text-slate-950' : 'text-white hover:bg-white/10'
+                    }`}
+                  >
+                    English
+                  </button>
+                </div>
+
+                <TextWeightControl variant="login" />
               </div>
 
-              <TextWeightControl variant="login" />
+              <div className="flex flex-wrap items-center gap-2">
+                <PWAInstallButton variant="login" />
 
-              <PWAInstallButton variant="login" />
-
-              <button
-                type="button"
-                onClick={handleSelectAdmin}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer whitespace-nowrap"
-              >
-                <Shield className="w-4 h-4" />
-                <span>{t('የዋና አዲሚን ገጽ', 'Super Admin')}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleSelectAdmin}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span>{t('የዋና አዲሚን ገጽ', 'Super Admin')}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          </section>
 
-          {/* Colorful Top-to-Bottom Vertical Organizational Tree */}
-          <div className="bg-gradient-to-b from-white via-sky-50/25 to-amber-50/20 border border-indigo-200/80 rounded-2xl overflow-hidden shadow-xs">
-            {/* Level 1: Elders Council */}
+          {/* Organizational Portal Directory Card */}
+          <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-sm">
+            {/* Level 1: Elders Council Governance Banner */}
             <div
-              className={`p-4 sm:p-5 border-b border-amber-200 ${eldersTheme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+              className={`px-5 sm:px-6 py-4 border-b border-amber-200/80 ${eldersTheme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
             >
-              <div className="flex items-start gap-3 min-w-0">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <div
-                  className={`w-10 h-10 rounded-xl ${eldersTheme.iconBg} ${eldersTheme.iconText} flex items-center justify-center shrink-0 mt-0.5`}
+                  className={`w-11 h-11 rounded-xl ${eldersTheme.iconBg} ${eldersTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
                 >
                   {getUnitIcon('elders_council', 'w-5 h-5')}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
                     {unitName(eldersUnit.id, eldersUnit.name)}
-                  </h3>
+                  </h2>
+                  <p className="text-[11px] text-slate-600 font-medium mt-0.5">
+                    {t(
+                      'የአጥቢያ ቤተ ክርስቲያን ከፍተኛ የአመራር እና የመዋቅር ማውጫ',
+                      'Local Church Governance & Ministry Portal Directory'
+                    )}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => handleSelectUnit('elders_council')}
-                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl ${eldersTheme.buttonBg} ${eldersTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0`}
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl ${eldersTheme.buttonBg} ${eldersTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
               >
-                <KeyRound className="w-3.5 h-3.5 text-amber-300" />
+                <KeyRound className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span>{t('ግባ', 'Enter')}</span>
               </button>
             </div>
 
-            {/* Vertical Branches under Elders Council */}
-            <div className="p-4 sm:p-6 space-y-6">
-              {/* Branch: Church Office */}
-              <div className="relative pl-5 sm:pl-7 space-y-2.5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-indigo-200">
+            {/* Level 2: Two-Column Balanced Organizational Branches */}
+            <div className="p-4 sm:p-6 bg-slate-50/40 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Branch 1: Church Office */}
+              <div className="space-y-3">
                 <div
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border ${officeTheme.surfaceBg} ${officeTheme.surfaceBorder}`}
+                  className={`flex items-center justify-between gap-3 p-4 rounded-xl border shadow-2xs ${officeTheme.surfaceBg} ${officeTheme.surfaceBorder}`}
                 >
-                  <div className="flex items-start gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl ${officeTheme.iconBg} ${officeTheme.iconText} flex items-center justify-center shrink-0`}
+                      className={`w-10 h-10 rounded-xl ${officeTheme.iconBg} ${officeTheme.iconText} flex items-center justify-center shrink-0`}
                     >
                       {getUnitIcon('office', 'w-4 h-4')}
                     </div>
-                    <div className="min-w-0">
-                      <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
-                        {unitName(officeUnit.id, officeUnit.name)}
-                      </h4>
-                    </div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                      {unitName(officeUnit.id, officeUnit.name)}
+                    </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSelectUnit('office')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl ${officeTheme.buttonBg} ${officeTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl ${officeTheme.buttonBg} ${officeTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap`}
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-indigo-200" />
+                    <KeyRound className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
                     <span>{t('ግባ', 'Enter')}</span>
                   </button>
                 </div>
 
                 {/* Vertical stack under Office */}
-                <div className="relative pl-5 sm:pl-7 space-y-2 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+                <div className="relative pl-4 sm:pl-5 ml-3 sm:ml-4 space-y-2 border-l border-indigo-200/90">
                   {officeChildren.map((child) => {
                     const tTheme = getOrgUnitTheme(child.id);
                     const nestedChildren = getOrgUnitChildren(child.id);
@@ -583,7 +597,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleSelectUnit(child.id)}
-                          className={`w-full text-left px-4 py-3 rounded-xl border transition flex items-center justify-between gap-3 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
+                          className={`w-full text-left px-4 py-3 min-h-[48px] rounded-xl border transition duration-150 flex items-center justify-between gap-3 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div
@@ -591,14 +605,12 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                             >
                               {getUnitIcon(child.id, 'w-4 h-4')}
                             </div>
-                            <div className="min-w-0">
-                              <div className="font-extrabold text-xs sm:text-sm text-slate-900">
-                                {unitName(child.id, child.name)}
-                              </div>
-                            </div>
+                            <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
+                              {unitName(child.id, child.name)}
+                            </span>
                           </div>
                           <span
-                            className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${tTheme.subtleText}`}
+                            className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap ${tTheme.subtleText}`}
                           >
                             <span>{t('ግባ', 'Enter')}</span>
                             <ChevronRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
@@ -606,7 +618,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                         </button>
 
                         {nestedChildren.length > 0 && (
-                          <div className="relative pl-5 sm:pl-7 space-y-2 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-emerald-200">
+                          <div className="pl-4 sm:pl-5 ml-3 space-y-2 border-l border-emerald-200">
                             {nestedChildren.map((subChild) => {
                               const sTheme = getOrgUnitTheme(subChild.id);
                               return (
@@ -614,22 +626,20 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                                   key={subChild.id}
                                   type="button"
                                   onClick={() => handleSelectUnit(subChild.id)}
-                                  className={`w-full text-left px-4 py-2.5 rounded-xl border transition flex items-center justify-between gap-3 cursor-pointer group ${sTheme.surfaceBg} ${sTheme.surfaceBorder} ${sTheme.surfaceHover}`}
+                                  className={`w-full text-left px-3.5 py-2.5 min-h-[44px] rounded-xl border transition duration-150 flex items-center justify-between gap-3 cursor-pointer group ${sTheme.surfaceBg} ${sTheme.surfaceBorder} ${sTheme.surfaceHover}`}
                                 >
-                                  <div className="flex items-center gap-3 min-w-0">
+                                  <div className="flex items-center gap-2.5 min-w-0">
                                     <div
                                       className={`w-7 h-7 rounded-lg ${sTheme.iconBg} ${sTheme.iconText} flex items-center justify-center shrink-0`}
                                     >
                                       {getUnitIcon(subChild.id, 'w-3.5 h-3.5')}
                                     </div>
-                                    <div className="min-w-0">
-                                      <div className="font-extrabold text-xs sm:text-sm text-slate-900">
-                                        {unitName(subChild.id, subChild.name)}
-                                      </div>
-                                    </div>
+                                    <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
+                                      {unitName(subChild.id, subChild.name)}
+                                    </span>
                                   </div>
                                   <span
-                                    className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${sTheme.subtleText}`}
+                                    className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap ${sTheme.subtleText}`}
                                   >
                                     <span>{t('ግባ', 'Enter')}</span>
                                     <ChevronRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
@@ -645,35 +655,33 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                 </div>
               </div>
 
-              {/* Branch: Spiritual Sector Council */}
-              <div className="relative pl-5 sm:pl-7 space-y-2.5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-sky-200">
+              {/* Branch 2: Spiritual Sector Council */}
+              <div className="space-y-3">
                 <div
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border ${spiritualTheme.surfaceBg} ${spiritualTheme.surfaceBorder}`}
+                  className={`flex items-center justify-between gap-3 p-4 rounded-xl border shadow-2xs ${spiritualTheme.surfaceBg} ${spiritualTheme.surfaceBorder}`}
                 >
-                  <div className="flex items-start gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl ${spiritualTheme.iconBg} ${spiritualTheme.iconText} flex items-center justify-center shrink-0`}
+                      className={`w-10 h-10 rounded-xl ${spiritualTheme.iconBg} ${spiritualTheme.iconText} flex items-center justify-center shrink-0`}
                     >
                       {getUnitIcon('spiritual_council', 'w-4 h-4')}
                     </div>
-                    <div className="min-w-0">
-                      <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
-                        {unitName(spiritualUnit.id, spiritualUnit.name)}
-                      </h4>
-                    </div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                      {unitName(spiritualUnit.id, spiritualUnit.name)}
+                    </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSelectUnit('spiritual_council')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl ${spiritualTheme.buttonBg} ${spiritualTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl ${spiritualTheme.buttonBg} ${spiritualTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap`}
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-sky-200" />
+                    <KeyRound className="w-3.5 h-3.5 text-sky-200 shrink-0" />
                     <span>{t('ግባ', 'Enter')}</span>
                   </button>
                 </div>
 
                 {/* Vertical stack under Spiritual Sector Council */}
-                <div className="relative pl-5 sm:pl-7 space-y-2 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+                <div className="pl-4 sm:pl-5 ml-3 sm:ml-4 space-y-2 border-l border-sky-200/90">
                   {spiritualChildren.map((child) => {
                     const tTheme = getOrgUnitTheme(child.id);
                     return (
@@ -681,7 +689,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                         key={child.id}
                         type="button"
                         onClick={() => handleSelectUnit(child.id)}
-                        className={`w-full text-left px-4 py-3 rounded-xl border transition flex items-center justify-between gap-3 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
+                        className={`w-full text-left px-4 py-3 min-h-[48px] rounded-xl border transition duration-150 flex items-center justify-between gap-3 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
@@ -689,14 +697,12 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                           >
                             {getUnitIcon(child.id, 'w-4 h-4')}
                           </div>
-                          <div className="min-w-0">
-                            <div className="font-extrabold text-xs sm:text-sm text-slate-900">
-                              {unitName(child.id, child.name)}
-                            </div>
-                          </div>
+                          <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
+                            {unitName(child.id, child.name)}
+                          </span>
                         </div>
                         <span
-                          className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${tTheme.subtleText}`}
+                          className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap ${tTheme.subtleText}`}
                         >
                           <span>{t('ግባ', 'Enter')}</span>
                           <ChevronRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
@@ -707,14 +713,14 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                 </div>
               </div>
             </div>
-          </div>
+          </section>
         </div>
       ) : (
         /* Role / Unit + PIN Entry Card with Distinct Color Header */
         (() => {
           const hdr = getHeaderMeta();
           return (
-            <div className="max-w-xl mx-auto bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
+            <div className="max-w-xl mx-auto bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-md">
               <div className={`${hdr.headerBg} text-white p-6 sm:p-7`}>
                 <div className="flex items-center justify-between gap-3 mb-5">
                   <button

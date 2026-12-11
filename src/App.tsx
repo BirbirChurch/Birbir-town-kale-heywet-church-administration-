@@ -2644,7 +2644,7 @@ return (
       <OfflineIndicator />
       {!currentUserRole ? (
         // CLEAN OUTSIDE LOGIN SCREEN: Nothing from dashboard/database is visible outside!
-        <div className="flex-1 flex flex-col justify-center items-center py-6 sm:py-8 px-3 sm:px-4">
+        <div className="flex-1 flex flex-col justify-start items-center pt-4 sm:pt-7 pb-8 px-3 sm:px-5">
           <LoginPortal
             teachers={appData.teachers}
             adminPin={appData.pins?.admin || '1234'}
