@@ -33,6 +33,7 @@ import {
 } from '../constants/churchStructure';
 import { useLanguage } from '../context/LanguageContext';
 import { OrgUnitId } from '../types';
+import { CompactMenuTabBar } from './CompactMenuTabBar';
 
 interface EldersCharterPanelProps {
   currentYear: string;
@@ -513,52 +514,41 @@ export const EldersCharterPanel: React.FC<EldersCharterPanelProps> = ({
         </div>
 
         {/* Constitutional Section Tabs */}
-        <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-1.5 print:hidden">
-          {[
-            {
-              id: 'article23' as EldersCharterSectionView,
-              label: t('አንቀጽ 23 (24ቱ ተግባራት)', 'Article 23 (24 Mandates)'),
-              icon: ClipboardList
-            },
-            {
-              id: 'structure27' as EldersCharterSectionView,
-              label: t('የአጥቢያ መዋቅር (ገጽ 27)', 'Church Structure (Page 27)'),
-              icon: GitBranch
-            },
-            {
-              id: 'assembly20_21' as EldersCharterSectionView,
-              label: t('አንቀጽ 20–21 (ጠቅላላ ጉባኤ)', 'Articles 20–21 (Assembly)'),
-              icon: Landmark
-            },
-            {
-              id: 'elders22_24_25' as EldersCharterSectionView,
-              label: t('አንቀጽ 22, 24 እና 25 (ስብጥር፣ ስብሰባ፣ ሰብሳቢ)', 'Articles 22, 24 & 25'),
-              icon: Building2
-            },
-            {
-              id: 'auditor37' as EldersCharterSectionView,
-              label: t('አንቀጽ 37 (ገለልተኛ ኦዲተር)', 'Article 37 (Auditor)'),
-              icon: ShieldCheck
-            }
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = sectionView === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSectionView(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                  active
-                    ? 'bg-slate-900 text-amber-300 border-slate-900'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+        <div className="mt-5 pt-3.5 border-t border-slate-100">
+          <CompactMenuTabBar
+            items={[
+              {
+                id: 'article23',
+                label: t('አንቀጽ 23 (24ቱ ተግባራት)', 'Article 23 (24 Mandates)'),
+                icon: ClipboardList
+              },
+              {
+                id: 'structure27',
+                label: t('የአጥቢያ መዋቅር (ገጽ 27)', 'Church Structure (Page 27)'),
+                icon: GitBranch
+              },
+              {
+                id: 'assembly20_21',
+                label: t('አንቀጽ 20–21 (ጠቅላላ ጉባኤ)', 'Articles 20–21 (Assembly)'),
+                icon: Landmark
+              },
+              {
+                id: 'elders22_24_25',
+                label: t('አንቀጽ 22, 24 እና 25 (ስብጥር፣ ስብሰባ፣ ሰብሳቢ)', 'Articles 22, 24 & 25'),
+                icon: Building2
+              },
+              {
+                id: 'auditor37',
+                label: t('አንቀጽ 37 (ገለልተኛ ኦዲተር)', 'Article 37 (Auditor)'),
+                icon: ShieldCheck
+              }
+            ]}
+            activeId={sectionView}
+            onSelect={(id) => setSectionView(id as EldersCharterSectionView)}
+            maxInline={5}
+            activeButtonClass="bg-slate-900 text-amber-300 shadow-xs"
+            inactiveButtonClass="bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100"
+          />
         </div>
       </section>
 

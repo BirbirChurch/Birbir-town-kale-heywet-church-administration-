@@ -56,6 +56,7 @@ import {
 } from './PageSettingsControl';
 import { PageUsageGuideBar } from './PageUsageGuideBar';
 import { ChurchUnitCharterPanel } from './ChurchUnitCharterPanel';
+import { CompactMenuTabBar, CompactMenuItem } from './CompactMenuTabBar';
 
 const PlanSectorReceiverPanel = lazyWithRetry(() =>
   import('./PlanDispatchPanel').then((m) => ({ default: m.PlanSectorReceiverPanel }))
@@ -433,19 +434,29 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
         </div>
       )}
       {/* Header & Chapel Selector */}
-      <section className="bg-gradient-to-br from-amber-50/85 via-white to-sky-50/60 border border-amber-200/90 rounded-2xl p-5 sm:p-6 print:hidden shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs font-semibold text-slate-500">
+      <section className="bg-gradient-to-br from-amber-50/85 via-white to-sky-50/60 border border-amber-200/90 rounded-2xl p-5 sm:p-6 print:hidden shadow-xs space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="text-xs font-semibold text-slate-500 whitespace-nowrap overflow-x-auto">
               {unitName('elders_council')} / {unitName('spiritual_council')} /{' '}
               <span className="text-blue-900 font-bold">
                 {unitName('chapels_dept')}
                 {effectiveChapelScope ? ` / ${chapelLabel(effectiveChapelScope)}` : ''}
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+            <h2
+              title={
+                effectiveChapelScope
+                  ? t(
+                      `${effectiveChapelScope} — የአባላት፣ የልጆችና የቤተሰብ ገጽ`,
+                      `${chapelLabel(effectiveChapelScope)} — Members, Children & Plans`
+                    )
+                  : t('የ10ሩም ቻፕሎች አገልግሎት ማዕከል', 'All 10 Chapels Ministry Hub')
+              }
+              className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2 min-w-0"
+            >
               <Church className="w-5 h-5 text-blue-800 shrink-0" />
-              <span>
+              <span className="sm:whitespace-nowrap truncate">
                 {effectiveChapelScope
                   ? t(
                       `${effectiveChapelScope} — የአባላት፣ የልጆችና የቤተሰብ ገጽ`,
@@ -454,7 +465,7 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
                   : t('የ10ሩም ቻፕሎች አገልግሎት ማዕከል', 'All 10 Chapels Ministry Hub')}
               </span>
             </h2>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-600 truncate">
               {officialLockedChapel
                 ? t(
                     `የ${officialLockedChapel} መረጃ ብቻ በልዩ መግቢያ ቁልፍ ተለይቶ ቀርቧል።`,
@@ -467,21 +478,23 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
             </p>
             <PageCustomNoteBanner note={resolvedSettings.customHeaderNote} />
             {resolvedSettings.showSpiritualParticipationStats !== false && spiritualSummary.total > 0 && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] font-bold tabular-nums">
-                <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900">
+              <div className="pt-1 flex items-center gap-3 text-[11px] font-bold tabular-nums overflow-x-auto whitespace-nowrap">
+                <span className="text-blue-900 shrink-0">
                   {t('የተጠመቁ፦', 'Baptized:')} {spiritualSummary.baptized}/{spiritualSummary.total} ({spiritualSummary.baptizedPct}%)
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+                <span className="text-slate-300">·</span>
+                <span className="text-emerald-900 shrink-0">
                   {t('የጌታ እራት፦', 'Lord’s Supper:')} {spiritualSummary.lordsSupper}/{spiritualSummary.total} ({spiritualSummary.supperPct}%)
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                <span className="text-slate-300">·</span>
+                <span className="text-amber-900 shrink-0">
                   {t('አስራት፦', 'Tithe:')} {spiritualSummary.tithe}/{spiritualSummary.total} ({spiritualSummary.tithePct}%)
                 </span>
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {!officialLockedChapel && effectiveChapelScope && (
               <button
                 type="button"
@@ -489,9 +502,9 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
                   setSelectedChapel(null);
                   setActiveTab('overview_all');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span>{t('ወደ 10ሩም ቻፕሎች ማውጫ ተመለስ', 'Back to All 10 Chapels')}</span>
               </button>
             )}
@@ -518,193 +531,102 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
           </div>
         </div>
 
-        {/* Navigation Strip */}
-        <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
-          {!officialLockedChapel && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('overview_all')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'overview_all'
-                  ? 'bg-blue-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Church className="w-3.5 h-3.5" />
-              <span>{t('ሁሉም 10ሩ ቻፕሎች', 'All 10 Chapels')}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveTab('children')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'children'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Baby className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(`የ${effectiveChapelScope} ልጆች ቋት`, `${chapelLabel(effectiveChapelScope)} Children`)
-                : t('የቻፕሎች ልጆች ቋት', 'Chapels Children Registry')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('youth')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'youth'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(`የ${effectiveChapelScope} ወጣቶች ቋት`, `${chapelLabel(effectiveChapelScope)} Youth`)
-                : t('የቻፕሎች ወጣቶች ቋት', 'Chapels Youth Registry')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('women')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'women'
-                ? 'bg-rose-800 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <HeartHandshake className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(`የ${effectiveChapelScope} ሴቶች ቋት`, `${chapelLabel(effectiveChapelScope)} Women`)
-                : t('የቻፕሎች ሴቶች ቋት', 'Chapels Women Registry')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('members')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'members'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(`የ${effectiveChapelScope} አባላት ቋት`, `${chapelLabel(effectiveChapelScope)} Members`)
-                : t('የቻፕሎች አባላት ቋት', 'Chapels Members Registry')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('chapel_leaders')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'chapel_leaders'
-                ? 'bg-emerald-800 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(
-                    `የ${effectiveChapelScope} መሪዎች (7 ክፍሎች · ${scopedChapelLeadersCount})`,
-                    `${chapelLabel(effectiveChapelScope)} Leaders (${scopedChapelLeadersCount})`
-                  )
-                : t(
-                    `የቻፕሎች መሪዎች (7ቱ ክፍሎች · ${scopedChapelLeadersCount})`,
-                    `Chapel Leaders (7 Groups · ${scopedChapelLeadersCount})`
-                  )}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('stats')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'stats'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(`የ${effectiveChapelScope} ስታቲስቲክስ`, `${chapelLabel(effectiveChapelScope)} Statistics`)
-                : t('የቻፕሎች ስታቲስቲክስ', 'Chapels Statistics')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('plans')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'plans'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Target className="w-3.5 h-3.5" />
-            <span>
-              {effectiveChapelScope
-                ? t(`የ${effectiveChapelScope} ዕቅድና ክንውን`, `${chapelLabel(effectiveChapelScope)} Plans & Execution`)
-                : t('ዕቅድና ክንውን (የ10ሩም ቻፕሎች)', 'Plans & Execution (10 Chapels)')}
-            </span>
-            {pendingChapelDispatches.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums">
-                {pendingChapelDispatches.length}
-              </span>
-            )}
-          </button>
-          {resolvedSettings.showChapelPerformanceAgreement !== false && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('performance_agreement')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'performance_agreement'
-                  ? 'bg-amber-700 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>
-                {effectiveChapelScope
+        {/* Horizontal Navigation Strip + More Menu */}
+        <div className="pt-3 border-t border-amber-100/90">
+          {(() => {
+            const chapelMenuItems: CompactMenuItem[] = [
+              ...(!officialLockedChapel
+                ? [{ id: 'overview_all', label: t('ሁሉም 10ሩ ቻፕሎች', 'All 10 Chapels'), icon: Church }]
+                : []),
+              {
+                id: 'children',
+                label: effectiveChapelScope
+                  ? t(`የ${effectiveChapelScope} ልጆች ቋት`, `${chapelLabel(effectiveChapelScope)} Children`)
+                  : t('የቻፕሎች ልጆች ቋት', 'Chapels Children Registry'),
+                icon: Baby
+              },
+              {
+                id: 'youth',
+                label: effectiveChapelScope
+                  ? t(`የ${effectiveChapelScope} ወጣቶች ቋት`, `${chapelLabel(effectiveChapelScope)} Youth`)
+                  : t('የቻፕሎች ወጣቶች ቋት', 'Chapels Youth Registry'),
+                icon: Sparkles
+              },
+              {
+                id: 'women',
+                label: effectiveChapelScope
+                  ? t(`የ${effectiveChapelScope} ሴቶች ቋት`, `${chapelLabel(effectiveChapelScope)} Women`)
+                  : t('የቻፕሎች ሴቶች ቋት', 'Chapels Women Registry'),
+                icon: HeartHandshake
+              },
+              {
+                id: 'members',
+                label: effectiveChapelScope
+                  ? t(`የ${effectiveChapelScope} አባላት ቋት`, `${chapelLabel(effectiveChapelScope)} Members`)
+                  : t('የቻፕሎች አባላት ቋት', 'Chapels Members Registry'),
+                icon: Users
+              },
+              {
+                id: 'chapel_leaders',
+                label: effectiveChapelScope
                   ? t(
-                      `የ${effectiveChapelScope} አገልጋዮች ግብ ስምምነት`,
-                      `${chapelLabel(effectiveChapelScope)} Performance Agreement`
+                      `የ${effectiveChapelScope} መሪዎች (7 ክፍሎች · ${scopedChapelLeadersCount})`,
+                      `${chapelLabel(effectiveChapelScope)} Leaders (${scopedChapelLeadersCount})`
                     )
                   : t(
-                      `የአገልጋዮች ግብ ስምምነት (${chapelList.length} ቻፕሎች)`,
-                      `Servant Agreements (${chapelList.length} Chapels)`
-                    )}
-              </span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveTab('bylaws')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'bylaws'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{t('መተዳደሪያ ደንብ እና መመሪያ', 'Bylaws & Guide')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('submissions')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTab === 'submissions'
-                ? 'bg-blue-900 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>{t('ለመንፈሳዊ ዘርፍ መላኪያ', 'Send to Spiritual Council')}</span>
-          </button>
+                      `የቻፕሎች መሪዎች (7ቱ ክፍሎች · ${scopedChapelLeadersCount})`,
+                      `Chapel Leaders (7 Groups · ${scopedChapelLeadersCount})`
+                    ),
+                icon: UserCheck
+              },
+              {
+                id: 'stats',
+                label: effectiveChapelScope
+                  ? t(`የ${effectiveChapelScope} ስታቲስቲክስ`, `${chapelLabel(effectiveChapelScope)} Statistics`)
+                  : t('የቻፕሎች ስታቲስቲክስ', 'Chapels Statistics'),
+                icon: BarChart3
+              },
+              {
+                id: 'plans',
+                label: effectiveChapelScope
+                  ? t(`የ${effectiveChapelScope} ዕቅድና ክንውን`, `${chapelLabel(effectiveChapelScope)} Plans & Execution`)
+                  : t('ዕቅድና ክንውን (የ10ሩም ቻፕሎች)', 'Plans & Execution (10 Chapels)'),
+                icon: Target,
+                badge: pendingChapelDispatches.length > 0 ? pendingChapelDispatches.length : undefined,
+                badgeHighlight: pendingChapelDispatches.length > 0
+              },
+              ...(resolvedSettings.showChapelPerformanceAgreement !== false
+                ? [
+                    {
+                      id: 'performance_agreement',
+                      label: effectiveChapelScope
+                        ? t(
+                            `የ${effectiveChapelScope} አገልጋዮች ግብ ስምምነት`,
+                            `${chapelLabel(effectiveChapelScope)} Performance Agreement`
+                          )
+                        : t(
+                            `የአገልጋዮች ግብ ስምምነት (${chapelList.length} ቻፕሎች)`,
+                            `Servant Agreements (${chapelList.length} Chapels)`
+                          ),
+                      icon: Award
+                    }
+                  ]
+                : []),
+              { id: 'bylaws', label: t('መተዳደሪያ ደንብ እና መመሪያ', 'Bylaws & Guide'), icon: ShieldCheck },
+              { id: 'submissions', label: t('ለመንፈሳዊ ዘርፍ መላኪያ', 'Send to Spiritual Council'), icon: Send }
+            ];
+
+            return (
+              <CompactMenuTabBar
+                items={chapelMenuItems}
+                activeId={activeTab}
+                onSelect={(id) => setActiveTab(id as typeof activeTab)}
+                maxInline={5}
+                activeButtonClass="bg-blue-900 text-white shadow-xs"
+                inactiveButtonClass="bg-white/95 border border-slate-200 text-slate-700 hover:bg-slate-100"
+              />
+            );
+          })()}
         </div>
       </section>
 

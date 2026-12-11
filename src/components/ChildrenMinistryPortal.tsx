@@ -80,6 +80,7 @@ import {
   resolvePageSettings
 } from './PageSettingsControl';
 import { PageUsageGuideBar } from './PageUsageGuideBar';
+import { CompactMenuTabBar } from './CompactMenuTabBar';
 
 const CHILDREN_MINISTRY_SETTINGS_FIELDS: PageSettingField[] = [
   {
@@ -517,25 +518,29 @@ export const ChildrenMinistryPortal: React.FC<ChildrenMinistryPortalProps> = (pr
         </div>
       )}
       {/* Header & Unified Children Ministry Summary */}
-      <section className="bg-gradient-to-br from-cyan-50/85 via-white to-amber-50/45 border border-cyan-200/90 rounded-2xl p-5 sm:p-6 print:hidden shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
-              <span>
+      <section className="bg-gradient-to-br from-cyan-50/85 via-white to-amber-50/45 border border-cyan-200/90 rounded-2xl p-5 sm:p-6 print:hidden shadow-xs space-y-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 overflow-x-auto whitespace-nowrap">
+              <span className="shrink-0">
                 {unitName('elders_council')} / {unitName('spiritual_council')} /{' '}
                 <span className="text-blue-900 font-bold">{unitName('children_ministry')}</span>
               </span>
               {currentUserRole === 'children_coordinator' && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-extrabold">
-                  <Shield className="w-3 h-3 text-emerald-700" />
+                <span className="inline-flex items-center gap-1 text-emerald-800 text-[11px] font-extrabold shrink-0 whitespace-nowrap">
+                  <span>·</span>
+                  <Shield className="w-3 h-3 text-emerald-700 shrink-0" />
                   <span>{t('የልጆች አገልግሎት አስተባባሪ (ሙሉ ኃላፊነት)', 'Children Coordinator (Full Authority)')}</span>
                 </span>
               )}
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            <h2
+              title={t('የልጆች አገልግሎት እና የሰንበት ትምህርት ቤት ማዕከል', 'Children Ministry & Sunday School Center')}
+              className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight sm:whitespace-nowrap truncate"
+            >
               {t('የልጆች አገልግሎት እና የሰንበት ትምህርት ቤት ማዕከል', 'Children Ministry & Sunday School Center')}
             </h2>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-600 truncate">
               {currentUserRole === 'teacher' && loggedInTeacher
                 ? t(
                     `መምህር ${loggedInTeacher.name} (${loggedInTeacher.assignedClass}) — የሰንበት ትምህርት ቤት ክፍል እና ተማሪዎች አስተዳደር`,
@@ -552,86 +557,10 @@ export const ChildrenMinistryPortal: React.FC<ChildrenMinistryPortalProps> = (pr
                   )}
             </p>
             <PageCustomNoteBanner note={resolvedSettings.customHeaderNote} />
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {unschooledChildrenCount > 0 && currentUserRole !== 'teacher' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('churchChildrenTab')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-100 cursor-pointer"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>
-                    {t(
-                      `${unschooledChildrenCount} ልጆች (7–14 ዓመት) በ${currentYear} ሰንበት ት/ቤት ገና አልተመዘገቡም →`,
-                      `${unschooledChildrenCount} children (ages 7–14) not yet enrolled in ${currentYear} Sunday School →`
-                    )}
-                  </span>
-                </button>
-              )}
-              {(activeSubTab === 'classesTab' || activeSubTab === 'coordinatorControlTab') && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">
-                  {t('የማለፊያ ውጤት መለኪያ፦', 'Passing Score Threshold:')}{' '}
-                  {resolvedSettings.defaultGradingPassingScore ?? 50}%
-                </span>
-              )}
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-xs font-semibold text-slate-600 tabular-nums shrink-0">
-            {/* Academic Year Selector (Moved into Children's Ministry) */}
-            <div className="flex items-center gap-2 bg-cyan-50/80 border border-cyan-200 rounded-xl px-3 py-1.5">
-              <Calendar className="w-4 h-4 text-cyan-700 shrink-0" />
-              <span className="font-extrabold text-cyan-950 whitespace-nowrap">{t('የትምህርት ዘመን፦', 'Academic Year:')}</span>
-              <select
-                value={currentYear}
-                onChange={(e) => onYearChange(e.target.value)}
-                className="bg-white text-slate-900 border border-cyan-300 rounded-lg px-2.5 py-1 text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-cyan-600 cursor-pointer"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y} {t('ዓ/ም', 'E.C.')}
-                  </option>
-                ))}
-              </select>
-              {(isFullController || currentUserRole === 'leader') && (
-                <button
-                  type="button"
-                  onClick={() => setShowAddYearModal(true)}
-                  className="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  title={t('አዲስ ዓመተ ምህረት ጨምር', 'Add Academic Year')}
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>{t('አዲስ ዓ/ም', 'New Year')}</span>
-                </button>
-              )}
-            </div>
-
-            {resolvedSettings.showKpiCards !== false && (
-              <>
-                {currentUserRole !== 'teacher' && (
-                  <div>
-                    <div className="text-slate-400">{t('የልጆች ቋት (0–14)', 'Children (0–14)')}</div>
-                    <div className="text-lg font-extrabold text-slate-900">
-                      {(appData.churchChildren || []).length.toLocaleString()}
-                    </div>
-                  </div>
-                )}
-                <div>
-                  <div className="text-slate-400">{t('የሰንበት ተማሪዎች', 'Sunday Students')} ({currentYear})</div>
-                  <div className="text-lg font-extrabold text-slate-900">
-                    {totalSundayStudents.toLocaleString()}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">{t('መምህራን', 'Teachers')}</div>
-                  <div className="text-lg font-extrabold text-slate-900">
-                    {(appData.teachers || []).length.toLocaleString()}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {props.onUpdatePageSettings && (
+          {props.onUpdatePageSettings && (
+            <div className="shrink-0">
               <PageSettingsControl
                 pageKey="childrenMinistry"
                 pageTitleAm="የልጆች አገልግሎት እና ሰንበት ት/ቤት ማስተካከያ"
@@ -642,36 +571,107 @@ export const ChildrenMinistryPortal: React.FC<ChildrenMinistryPortalProps> = (pr
                 settings={resolvedSettings}
                 onSaveSettings={props.onUpdatePageSettings}
               />
+            </div>
+          )}
+        </div>
+
+        {/* Single-Line Year Selector, Key Numbers & Notices */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-cyan-100/80 text-xs font-semibold text-slate-600 tabular-nums">
+          <div className="flex items-center gap-2 bg-cyan-50/80 border border-cyan-200 rounded-xl px-3 py-1.5 shrink-0">
+            <Calendar className="w-4 h-4 text-cyan-700 shrink-0" />
+            <span className="font-extrabold text-cyan-950 whitespace-nowrap">{t('የትምህርት ዘመን፦', 'Academic Year:')}</span>
+            <select
+              value={currentYear}
+              onChange={(e) => onYearChange(e.target.value)}
+              className="bg-white text-slate-900 border border-cyan-300 rounded-lg px-2.5 py-1 text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-cyan-600 cursor-pointer"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y} {t('ዓ/ም', 'E.C.')}
+                </option>
+              ))}
+            </select>
+            {(isFullController || currentUserRole === 'leader') && (
+              <button
+                type="button"
+                onClick={() => setShowAddYearModal(true)}
+                className="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                title={t('አዲስ ዓመተ ምህረት ጨምር', 'Add Academic Year')}
+              >
+                <Plus className="w-3 h-3" />
+                <span>{t('አዲስ ዓ/ም', 'New Year')}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-4 overflow-x-auto">
+            {resolvedSettings.showKpiCards !== false && (
+              <div className="flex items-center gap-4 whitespace-nowrap shrink-0">
+                {currentUserRole !== 'teacher' && (
+                  <div>
+                    <span className="text-slate-500">{t('የልጆች ቋት (0–14):', 'Children (0–14):')} </span>
+                    <strong className="text-sm font-extrabold text-slate-900">
+                      {(appData.churchChildren || []).length.toLocaleString()}
+                    </strong>
+                  </div>
+                )}
+                <div>
+                  <span className="text-slate-500">{t('ተማሪዎች', 'Students')} ({currentYear}): </span>
+                  <strong className="text-sm font-extrabold text-slate-900">
+                    {totalSundayStudents.toLocaleString()}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">{t('መምህራን:', 'Teachers:')} </span>
+                  <strong className="text-sm font-extrabold text-slate-900">
+                    {(appData.teachers || []).length.toLocaleString()}
+                  </strong>
+                </div>
+              </div>
+            )}
+
+            {unschooledChildrenCount > 0 && currentUserRole !== 'teacher' && (
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('churchChildrenTab')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-100 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>
+                  {t(
+                    `${unschooledChildrenCount} ልጆች (7–14) ገና አልተመዘገቡም →`,
+                    `${unschooledChildrenCount} unenrolled (7–14) →`
+                  )}
+                </span>
+              </button>
+            )}
+            {(activeSubTab === 'classesTab' || activeSubTab === 'coordinatorControlTab') && (
+              <span className="text-[11px] font-bold text-slate-600 whitespace-nowrap shrink-0">
+                {t('ማለፊያ፦', 'Pass:')} {resolvedSettings.defaultGradingPassingScore ?? 50}%
+              </span>
             )}
           </div>
         </div>
 
-        {/* Sub-module Selector */}
-        <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap gap-1.5">
-          {visibleSubTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeSubTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveSubTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-cyan-800 text-white shadow-xs'
-                    : 'bg-white/90 border border-cyan-200/70 text-slate-700 hover:bg-cyan-50'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-                {tab.id === 'planReportTab' && pendingChildDispatches.length > 0 && (
-                  <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums">
-                    {pendingChildDispatches.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Horizontal Sub-module Selector + Menu */}
+        <div className="pt-3 border-t border-cyan-100/80">
+          <CompactMenuTabBar
+            items={visibleSubTabs.map((tab) => ({
+              id: tab.id,
+              label: tab.label,
+              icon: tab.icon,
+              badge:
+                tab.id === 'planReportTab' && pendingChildDispatches.length > 0
+                  ? pendingChildDispatches.length
+                  : undefined,
+              badgeHighlight: tab.id === 'planReportTab' && pendingChildDispatches.length > 0
+            }))}
+            activeId={activeSubTab}
+            onSelect={(id) => setActiveSubTab(id as ChildrenSubTabId)}
+            maxInline={5}
+            activeButtonClass="bg-cyan-800 text-white shadow-xs"
+            inactiveButtonClass="bg-white/95 border border-cyan-200/80 text-slate-700 hover:bg-cyan-50"
+          />
         </div>
       </section>
 

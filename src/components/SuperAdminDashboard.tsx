@@ -36,6 +36,7 @@ import {
   PageSettingsControl,
   resolvePageSettings
 } from './PageSettingsControl';
+import { ActionMenuBar, ActionMenuItem } from './CompactMenuTabBar';
 
 const SUPER_ADMIN_SETTINGS_FIELDS: PageSettingField[] = [
   {
@@ -217,20 +218,26 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   return (
     <div className="space-y-6">
       {/* Super Admin Control Center Header */}
-      <section className="bg-gradient-to-br from-white via-sky-50/60 to-indigo-50/50 border border-indigo-200/80 rounded-2xl p-5 sm:p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-900">
+      <section className="bg-gradient-to-br from-white via-sky-50/60 to-indigo-50/50 border border-indigo-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-900 whitespace-nowrap">
               <Shield className="w-4 h-4 text-amber-600 shrink-0" />
               <span>{t('የዋና አዲሚን መቆጣጠሪያ ማዕከል (Super Admin)', 'Super Admin Control Center')}</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            <h2
+              title={t(
+                'የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን — ሙሉ የመዋቅር መቆጣጠሪያ',
+                'Birbir Town Kale Heywet Church — Complete Structure Control'
+              )}
+              className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight sm:whitespace-nowrap truncate"
+            >
               {t(
                 'የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን — ሙሉ የመዋቅር መቆጣጠሪያ',
                 'Birbir Town Kale Heywet Church — Complete Structure Control'
               )}
             </h2>
-            <p className="text-xs text-slate-700 max-w-3xl leading-relaxed">
+            <p className="text-xs text-slate-700 leading-relaxed truncate">
               {t(
                 'ሁሉንም የአጥቢያ ቤተ ክርስቲያን መምሪያዎች፣ 10ሩን ቻፕሎች፣ የሰንበት ትምህርት ቤት ክፍሎችን እና የሁሉንም መግቢያ ቁልፎች (PIN) ከአንድ ቦታ ያስተዳድሩ።',
                 'Manage all church ministries, all 10 chapels, Sunday school classes, and all access PINs from one unified portal.'
@@ -239,95 +246,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             <PageCustomNoteBanner note={resolvedSettings.customHeaderNote} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onOpenCommunityHub && (
-              <button
-                type="button"
-                onClick={() => onOpenCommunityHub('email')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-700 hover:bg-sky-600 text-white transition cursor-pointer whitespace-nowrap"
-              >
-                <Mail className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t('ኢሜይል እና ቴሌግራም ቦት', 'Email & Telegram Bot')}</span>
-              </button>
-            )}
-            {onOpenPlanDispatcher && (
-              <button
-                type="button"
-                onClick={onOpenPlanDispatcher}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white transition cursor-pointer whitespace-nowrap"
-              >
-                <Send className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t(`የ${currentYear} ዕቅድ መላኪያ`, `${currentYear} Plan Sender`)}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenPinManager}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white transition cursor-pointer whitespace-nowrap"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-amber-300" />
-              <span>{t('የሁሉም መግቢያ ቁልፎች (PINs)', 'All Access PINs')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenOverviewStats}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-950 transition cursor-pointer whitespace-nowrap"
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-blue-800" />
-              <span>{t('የቤተክርስቲያን አጠቃላይ ማጠቃለያ ሠንጠረዥ', 'Full Church Summary Table')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSyncModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 transition cursor-pointer whitespace-nowrap"
-            >
-              <Database className="w-3.5 h-3.5 text-emerald-700" />
-              <span>{t('ዳታቤዝ & JSON', 'Database & JSON')}</span>
-            </button>
-            {onOpenSecurityMonitor && resolvedSettings.showSecurityBadgeOnDashboard !== false && (
-            <button
-              type="button"
-              onClick={onOpenSecurityMonitor}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-900 transition cursor-pointer whitespace-nowrap"
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-700" />
-              <span>
-                {t('የብራውዘር እገዳና ደህንነት', 'Browser Security')}
-                {(appData.failedLoginAttempts?.length || 0) > 0
-                  ? ` (${appData.failedLoginAttempts?.length})`
-                  : ''}
-              </span>
-            </button>
-            )}
-            {onOpenFamilyDirectory && (
-              <button
-                type="button"
-                onClick={() => onOpenFamilyDirectory()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-700 hover:bg-emerald-600 text-white transition cursor-pointer whitespace-nowrap shadow-2xs"
-              >
-                <Users className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t(`የቤተሰቦች መለያ ኮድ እና አባወራ (${allFamilies.length})`, `Families & Heads (${allFamilies.length})`)}</span>
-              </button>
-            )}
-            {onOpenGuidelinesFolder && (
-              <button
-                type="button"
-                onClick={onOpenGuidelinesFolder}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer whitespace-nowrap shadow-2xs"
-              >
-                <FolderOpen className="w-3.5 h-3.5 text-slate-900" />
-                <span>{t('ሙሉ መተዳደሪያ ደንብ (የሁሉም)', 'Full Constitution (All)')}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => guideSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 transition cursor-pointer whitespace-nowrap"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-blue-800" />
-              <span>{t('የዌብ አጠቃቀም መመሪያ', 'Web Usage Guide')}</span>
-            </button>
-            {onUpdatePageSettings && (
+          {onUpdatePageSettings && (
+            <div className="shrink-0">
               <PageSettingsControl
                 pageKey="adminOverview"
                 pageTitleAm="የዋና አዲሚን መቆጣጠሪያ ማዕከል"
@@ -338,8 +258,107 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 settings={resolvedSettings}
                 onSaveSettings={onUpdatePageSettings}
               />
-            )}
-          </div>
+            </div>
+          )}
+        </div>
+
+        <div className="pt-3 border-t border-indigo-100/90">
+          {(() => {
+            const primaryItems: ActionMenuItem[] = [
+              {
+                id: 'pins',
+                label: t('የሁሉም መግቢያ ቁልፎች (PINs)', 'All Access PINs'),
+                icon: KeyRound,
+                onClick: onOpenPinManager,
+                buttonClass: 'bg-blue-900 hover:bg-blue-800 text-white'
+              },
+              ...(onOpenFamilyDirectory
+                ? [
+                    {
+                      id: 'families',
+                      label: t(`የቤተሰቦች መለያ ኮድ እና አባወራ (${allFamilies.length})`, `Families & Heads (${allFamilies.length})`),
+                      icon: Users,
+                      onClick: () => onOpenFamilyDirectory(),
+                      buttonClass: 'bg-emerald-700 hover:bg-emerald-600 text-white shadow-2xs'
+                    }
+                  ]
+                : []),
+              {
+                id: 'stats',
+                label: t('አጠቃላይ ማጠቃለያ ሠንጠረዥ', 'Full Summary Table'),
+                icon: BarChart3,
+                onClick: onOpenOverviewStats,
+                buttonClass: 'border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-950'
+              },
+              ...(onOpenGuidelinesFolder
+                ? [
+                    {
+                      id: 'constitution',
+                      label: t('ሙሉ መተዳደሪያ ደንብ', 'Full Constitution'),
+                      icon: FolderOpen,
+                      onClick: onOpenGuidelinesFolder,
+                      buttonClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow-2xs'
+                    }
+                  ]
+                : [])
+            ];
+
+            const menuItems: ActionMenuItem[] = [
+              ...(onOpenCommunityHub
+                ? [
+                    {
+                      id: 'community',
+                      label: t('ኢሜይል እና ቴሌግራም ቦት', 'Email & Telegram Bot'),
+                      icon: Mail,
+                      onClick: () => onOpenCommunityHub('email')
+                    }
+                  ]
+                : []),
+              ...(onOpenPlanDispatcher
+                ? [
+                    {
+                      id: 'plan-dispatch',
+                      label: t(`የ${currentYear} ዕቅድ መላኪያ`, `${currentYear} Plan Sender`),
+                      icon: Send,
+                      onClick: onOpenPlanDispatcher
+                    }
+                  ]
+                : []),
+              {
+                id: 'sync',
+                label: t('ዳታቤዝ & JSON', 'Database & JSON'),
+                icon: Database,
+                onClick: onOpenSyncModal
+              },
+              ...(onOpenSecurityMonitor && resolvedSettings.showSecurityBadgeOnDashboard !== false
+                ? [
+                    {
+                      id: 'security',
+                      label: t('የብራውዘር እገዳና ደህንነት', 'Browser Security'),
+                      icon: ShieldAlert,
+                      onClick: onOpenSecurityMonitor,
+                      badge: (appData.failedLoginAttempts?.length || 0) > 0 ? appData.failedLoginAttempts?.length : undefined
+                    }
+                  ]
+                : []),
+              {
+                id: 'guide',
+                label: t('የዌብ አጠቃቀም መመሪያ', 'Web Usage Guide'),
+                icon: BookOpen,
+                onClick: () => guideSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            ];
+
+            return (
+              <ActionMenuBar
+                primaryItems={primaryItems}
+                menuItems={menuItems}
+                menuLabelAm="ተጨማሪ መቆጣጠሪያ"
+                menuLabelEn="More Controls"
+                menuButtonClass="bg-slate-900 hover:bg-slate-800 text-white border border-slate-800"
+              />
+            );
+          })()}
         </div>
       </section>
 
@@ -462,13 +481,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
       {/* Email & Telegram Bot Quick Control Strip */}
       {onOpenCommunityHub && (
-        <section className="bg-slate-900 text-white border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-300">
+        <section className="bg-slate-900 text-white border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-amber-300 whitespace-nowrap truncate">
               <Bot className="w-4 h-4 shrink-0" />
               <span>{t('የዌብ ተጠቃሚዎች ኢሜይል እና የቴሌግራም ቦት መቆጣጠሪያ', 'Email Subscription & Telegram Bot Hub')}</span>
             </div>
-            <p className="text-xs text-slate-300 tabular-nums">
+            <p className="text-xs text-slate-300 tabular-nums whitespace-nowrap truncate">
               {t('የተመዘገቡ ተቀባዮች፦', 'Registered Subscribers:')}{' '}
               <strong className="text-white">{(appData.notificationSubscribers || []).length}</strong> ·{' '}
               {t('የተለጠፉ ማስታወቂያዎች፦', 'Announcements:')}{' '}
@@ -476,29 +495,29 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               {` · @${(appData.telegramSettings?.botUsername || DEFAULT_TELEGRAM_BOT_USERNAME).replace(/^@/, '')}`}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 overflow-x-auto shrink-0">
             <button
               type="button"
               onClick={() => onOpenCommunityHub('email')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Mail className="w-3.5 h-3.5" />
+              <Mail className="w-3.5 h-3.5 shrink-0" />
               <span>{t('ኢሜይል ማስገቢያ (Email)', 'Email Subscription')}</span>
             </button>
             <button
               type="button"
               onClick={() => onOpenCommunityHub('telegram')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Bot className="w-3.5 h-3.5" />
+              <Bot className="w-3.5 h-3.5 shrink-0" />
               <span>{t('የቴሌግራም ቦት (Bot)', 'Telegram Bot')}</span>
             </button>
             <button
               type="button"
               onClick={() => onOpenCommunityHub('feed')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Megaphone className="w-3.5 h-3.5 text-amber-300" />
+              <Megaphone className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>{t('ማስታወቂያዎች እና መከታተያ', 'Announcements & Tracker')}</span>
             </button>
           </div>
@@ -508,15 +527,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       {/* Complete Organizational Hierarchy Control Table */}
       {resolvedSettings.showAllOrgUnitsTree !== false && (
       <section ref={orgTableRef} className="bg-white border border-indigo-200/80 rounded-2xl overflow-hidden shadow-xs">
-        <div className="px-5 py-4 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-sky-50/60 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+        <div className="px-5 py-4 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-sky-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 sm:whitespace-nowrap truncate">
               {t(
                 `የአጥቢያ ቤተ ክርስቲያን ሙሉ መዋቅር እና የመምሪያዎች መቆጣጠሪያ (${CHURCH_ORG_UNITS.length} ክፍሎች)`,
                 `Full Church Structure & Departments Control (${CHURCH_ORG_UNITS.length} Units)`
               )}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
               {t(
                 'እያንዳንዱ ዘርፍ የራሱ የሆነ ራሱን የቻለ ገጽ እና የመግቢያ ቁልፍ (PIN) አለው፤ ዋና አዲሚን ሁሉንም መክፈትና ማስተዳደር ይችላል።',
                 'Each department has its own independent page and PIN login; Super Admin can open and manage all units.'
@@ -524,7 +543,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <div className="relative print:hidden">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -532,7 +551,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 value={unitSearch}
                 onChange={(e) => setUnitSearch(e.target.value)}
                 placeholder={t('የክፍል ወይም የአገልግሎት ስም ፈልግ...', 'Search unit or ministry...')}
-                className="pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 w-64"
+                className="pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 w-56 sm:w-64"
               />
             </div>
             <ExportPhotoButton
@@ -549,7 +568,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold whitespace-nowrap">
                 <th className="py-3 px-4 text-left">{t('የመዋቅር ክፍል / አገልግሎት', 'Organizational Unit')}</th>
                 <th className="py-3 px-3 text-right">{t('አባላት / ተማሪዎች', 'Members / Students')}</th>
                 <th className="py-3 px-3 text-right">{t('ተግባራት', 'Activities')}</th>
@@ -629,9 +648,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                       <div style={{ paddingLeft: `${indentPx}px` }} className="flex items-start gap-2">
                         <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${uTheme.iconBg}`} />
                         <div>
-                          <div className="font-bold text-slate-900">{unitName(u.id, u.name)}</div>
+                          <div className="font-bold text-slate-900 whitespace-nowrap">{unitName(u.id, u.name)}</div>
                           {extraNote && (
-                            <div className={`text-[11px] font-semibold ${uTheme.subtleText}`}>{extraNote}</div>
+                            <div className={`text-[11px] font-semibold whitespace-nowrap ${uTheme.subtleText}`}>{extraNote}</div>
                           )}
                         </div>
                       </div>

@@ -478,20 +478,29 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     <div className="max-w-6xl mx-auto px-2 sm:px-4 w-full">
       {!activeMode ? (
         <div className="space-y-5">
-          {/* Authoritative Church Hero Header: Primary identity locked cleanly at top, utility bar below so text-weight scaling never drops or squeezes the church name */}
+          {/* Authoritative Church Hero Header: Primary identity locked cleanly at top, single-line utility bar below */}
           <section className="bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 text-white border border-indigo-800/80 border-b-2 border-b-amber-400/80 rounded-2xl shadow-lg overflow-hidden">
             {/* Tier 1: Primary Church Identity & Live Clock */}
-            <div className="px-5 sm:px-7 pt-5 sm:pt-6 pb-4 border-b border-white/10">
-              <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-                <ChurchLogoBadge className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shrink-0 ring-2 ring-amber-400/40 shadow-md" />
+            <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 border-b border-white/10">
+              <div className="flex items-center gap-3.5 sm:gap-5 min-w-0">
+                <ChurchLogoBadge className="w-13 h-13 sm:w-15 sm:h-15 rounded-2xl shrink-0 ring-2 ring-amber-400/40 shadow-md" />
                 <div className="min-w-0 flex-1">
-                  <h1 className="text-[clamp(18px,2.4vw,28px)] font-extrabold text-white tracking-tight leading-tight sm:whitespace-nowrap">
+                  <h1
+                    title={t('የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን', 'Birbir Town Kale Heywet Church')}
+                    className="text-[clamp(16px,2.2vw,26px)] font-extrabold text-white tracking-tight leading-tight sm:whitespace-nowrap truncate"
+                  >
                     {t('የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን', 'Birbir Town Kale Heywet Church')}
                   </h1>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <p className="text-xs sm:text-[13px] text-blue-100/85 flex items-center gap-1.5 leading-snug">
+                  <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                    <p
+                      title={t(
+                        'የአጥቢያ ቤተ ክርስቲያን መዋቅር — እያንዳንዱ አገልግሎት በራሱ ገጽ እና መግቢያ ቁልፍ (PIN)',
+                        'Local Church Structure — Independent workspace & PIN login for every ministry & chapel'
+                      )}
+                      className="text-xs sm:text-[13px] text-blue-100/85 flex items-center gap-1.5 leading-snug min-w-0"
+                    >
                       <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span>
+                      <span className="truncate">
                         {t(
                           'የአጥቢያ ቤተ ክርስቲያን መዋቅር — እያንዳንዱ አገልግሎት በራሱ ገጽ እና መግቢያ ቁልፍ (PIN)',
                           'Local Church Structure — Independent workspace & PIN login for every ministry & chapel'
@@ -505,10 +514,10 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             </div>
 
             {/* Tier 2: Dedicated Single-Line Preferences & Admin Toolbar */}
-            <div className="px-5 sm:px-7 py-3 bg-slate-950/55 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="px-4 sm:px-6 py-2.5 bg-slate-950/55 flex items-center justify-between gap-2 overflow-x-auto">
+              <div className="flex items-center gap-2 shrink-0">
                 {/* Bilingual Language Switcher */}
-                <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-xl p-0.5">
+                <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-xl p-0.5 shrink-0">
                   <Globe className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5 shrink-0" />
                   <button
                     type="button"
@@ -533,15 +542,15 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                 <TextWeightControl variant="login" />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <PWAInstallButton variant="login" />
 
                 <button
                   type="button"
                   onClick={handleSelectAdmin}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition shadow-xs cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Shield className="w-4 h-4 shrink-0" />
+                  <Shield className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('የዋና አዲሚን ገጽ', 'Super Admin')}</span>
                 </button>
               </div>
@@ -552,24 +561,33 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
           <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-sm">
             {/* Level 1: Supreme Authority — General Assembly (ጠቅላላ ጉባኤ) */}
             <div
-              className={`px-5 sm:px-6 py-4 border-b border-indigo-200/80 ${generalAssemblyTheme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+              className={`px-4 sm:px-6 py-3.5 border-b border-indigo-200/80 ${generalAssemblyTheme.surfaceBg} flex items-center justify-between gap-3`}
             >
-              <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
-                  className={`w-12 h-12 rounded-xl ${generalAssemblyTheme.iconBg} ${generalAssemblyTheme.iconText} flex items-center justify-center shrink-0 shadow-xs ring-2 ring-amber-400/50`}
+                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${generalAssemblyTheme.iconBg} ${generalAssemblyTheme.iconText} flex items-center justify-center shrink-0 shadow-xs ring-2 ring-amber-400/50`}
                 >
-                  {getUnitIcon('general_assembly', 'w-6 h-6')}
+                  {getUnitIcon('general_assembly', 'w-5 h-5')}
                 </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h2
+                      title={unitName(generalAssemblyUnit.id, generalAssemblyUnit.name)}
+                      className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug whitespace-nowrap truncate"
+                    >
                       {unitName(generalAssemblyUnit.id, generalAssemblyUnit.name)}
                     </h2>
-                    <span className="text-[11px] font-extrabold text-indigo-900 bg-indigo-100/90 border border-indigo-200 px-2 py-0.5 rounded-md">
-                      {t('ከሁሉም የበላይ · አንቀጽ 20–21', 'Supreme Authority · Art. 20–21')}
+                    <span className="hidden sm:inline-block text-[11px] font-bold text-indigo-800 whitespace-nowrap shrink-0">
+                      · {t('ከሁሉም የበላይ · አንቀጽ 20–21', 'Supreme Authority · Art. 20–21')}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 font-medium mt-0.5">
+                  <p
+                    title={t(
+                      'የአጥቢያ ቤተ ክርስቲያን ከፍተኛ የሥልጣን አካል — በዓመት 2 ጊዜ መደበኛ ስብሰባ፣ በጀት ማጽደቅና የሽማግሌዎች/ኦዲተር ሪፖርት ቁጥጥር',
+                      'Highest church governing body — Biannual regular sessions, budget ratification, and oversight of Elders & Auditor'
+                    )}
+                    className="text-[11px] text-slate-600 font-medium mt-0.5 truncate"
+                  >
                     {t(
                       'የአጥቢያ ቤተ ክርስቲያን ከፍተኛ የሥልጣን አካል — በዓመት 2 ጊዜ መደበኛ ስብሰባ፣ በጀት ማጽደቅና የሽማግሌዎች/ኦዲተር ሪፖርት ቁጥጥር',
                       'Highest church governing body — Biannual regular sessions, budget ratification, and oversight of Elders & Auditor'
@@ -580,7 +598,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectUnit('general_assembly')}
-                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl ${generalAssemblyTheme.buttonBg} ${generalAssemblyTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl ${generalAssemblyTheme.buttonBg} ${generalAssemblyTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
               >
                 <KeyRound className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span>{t('ግባ', 'Enter')}</span>
@@ -588,23 +606,32 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             </div>
 
             {/* Level 2: Direct Subordinate Tier Under General Assembly — Independent Auditor & Elders Council */}
-            <div className="px-4 sm:px-6 py-4 border-b border-slate-200/90 bg-slate-50/70">
-              <div className="pl-3 sm:pl-4 border-l-2 border-indigo-300/90 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+            <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/90 bg-slate-50/70">
+              <div className="pl-3 sm:pl-4 border-l-2 border-indigo-300/90 grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {/* Branch A: Independent Auditor (Direct to General Assembly, Art. 37) */}
                 <div
-                  className={`lg:col-span-5 p-4 rounded-xl border ${auditorTheme.surfaceBg} ${auditorTheme.surfaceBorder} flex flex-col sm:flex-row lg:flex-col xl:flex-row sm:items-center lg:items-stretch xl:items-center justify-between gap-3 shadow-2xs`}
+                  className={`p-3.5 rounded-xl border ${auditorTheme.surfaceBg} ${auditorTheme.surfaceBorder} flex items-center justify-between gap-3 shadow-2xs min-w-0`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`w-10 h-10 rounded-xl ${auditorTheme.iconBg} ${auditorTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
+                      className={`w-9 h-9 rounded-xl ${auditorTheme.iconBg} ${auditorTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
                     >
-                      {getUnitIcon('auditor', 'w-5 h-5')}
+                      {getUnitIcon('auditor', 'w-4 h-4')}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        title={unitName(auditorUnit.id, auditorUnit.name)}
+                        className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug whitespace-nowrap truncate"
+                      >
                         {unitName(auditorUnit.id, auditorUnit.name)}
                       </h3>
-                      <p className="text-[11px] text-slate-600 font-medium mt-0.5 leading-snug">
+                      <p
+                        title={t(
+                          'ከጠቅላላ ጉባኤ በታች · ገለልተኛ (2–3 አባላት · አንቀጽ 37)',
+                          'Under General Assembly · Independent (2–3 Members · Art. 37)'
+                        )}
+                        className="text-[11px] text-slate-600 font-medium mt-0.5 truncate"
+                      >
                         {t(
                           'ከጠቅላላ ጉባኤ በታች · ገለልተኛ (2–3 አባላት · አንቀጽ 37)',
                           'Under General Assembly · Independent (2–3 Members · Art. 37)'
@@ -615,7 +642,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectUnit('auditor')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl ${auditorTheme.buttonBg} ${auditorTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl ${auditorTheme.buttonBg} ${auditorTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
                   >
                     <KeyRound className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
                     <span>{t('ግባ', 'Enter')}</span>
@@ -624,19 +651,28 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
                 {/* Branch B: Elders Council (Executive & Spiritual Leadership Under General Assembly, Art. 22–25) */}
                 <div
-                  className={`lg:col-span-7 p-4 rounded-xl border ${eldersTheme.surfaceBg} ${eldersTheme.surfaceBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs`}
+                  className={`p-3.5 rounded-xl border ${eldersTheme.surfaceBg} ${eldersTheme.surfaceBorder} flex items-center justify-between gap-3 shadow-2xs min-w-0`}
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`w-10 h-10 rounded-xl ${eldersTheme.iconBg} ${eldersTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
+                      className={`w-9 h-9 rounded-xl ${eldersTheme.iconBg} ${eldersTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
                     >
-                      {getUnitIcon('elders_council', 'w-5 h-5')}
+                      {getUnitIcon('elders_council', 'w-4 h-4')}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        title={unitName(eldersUnit.id, eldersUnit.name)}
+                        className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug whitespace-nowrap truncate"
+                      >
                         {unitName(eldersUnit.id, eldersUnit.name)}
                       </h3>
-                      <p className="text-[11px] text-slate-600 font-medium mt-0.5 leading-snug">
+                      <p
+                        title={t(
+                          'ከጠቅላላ ጉባኤ በታች · አስፈጻሚና መንፈሳዊ አመራር (አንቀጽ 22–25)',
+                          'Under General Assembly · Executive & Spiritual Governance (Art. 22–25)'
+                        )}
+                        className="text-[11px] text-slate-600 font-medium mt-0.5 truncate"
+                      >
                         {t(
                           'ከጠቅላላ ጉባኤ በታች · አስፈጻሚና መንፈሳዊ አመራር (አንቀጽ 22–25)',
                           'Under General Assembly · Executive & Spiritual Governance (Art. 22–25)'
@@ -647,7 +683,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectUnit('elders_council')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl ${eldersTheme.buttonBg} ${eldersTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl ${eldersTheme.buttonBg} ${eldersTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
                   >
                     <KeyRound className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span>{t('ግባ', 'Enter')}</span>
@@ -657,64 +693,68 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
             </div>
 
             {/* Level 3: Two-Column Balanced Organizational Branches Under Elders Council */}
-            <div className="p-4 sm:p-6 bg-slate-50/40 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-              {/* Branch 1: Church Office */}
-              <div className="space-y-3">
+            <div className="p-4 sm:p-5 bg-slate-50/40 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Branch 1: Church Office (5 columns) */}
+              <div className="lg:col-span-5 space-y-2.5 min-w-0">
                 <div
-                  className={`flex items-center justify-between gap-3 p-4 rounded-xl border shadow-2xs ${officeTheme.surfaceBg} ${officeTheme.surfaceBorder}`}
+                  className={`flex items-center justify-between gap-2.5 p-3.5 rounded-xl border shadow-2xs ${officeTheme.surfaceBg} ${officeTheme.surfaceBorder}`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div
-                      className={`w-10 h-10 rounded-xl ${officeTheme.iconBg} ${officeTheme.iconText} flex items-center justify-center shrink-0`}
+                      className={`w-9 h-9 rounded-xl ${officeTheme.iconBg} ${officeTheme.iconText} flex items-center justify-center shrink-0`}
                     >
                       {getUnitIcon('office', 'w-4 h-4')}
                     </div>
-                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                    <h3
+                      title={unitName(officeUnit.id, officeUnit.name)}
+                      className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug whitespace-nowrap truncate"
+                    >
                       {unitName(officeUnit.id, officeUnit.name)}
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSelectUnit('office')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl ${officeTheme.buttonBg} ${officeTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl ${officeTheme.buttonBg} ${officeTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap`}
                   >
                     <KeyRound className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
                     <span>{t('ግባ', 'Enter')}</span>
                   </button>
                 </div>
 
-                {/* Vertical stack under Office */}
-                <div className="relative pl-4 sm:pl-5 ml-3 sm:ml-4 space-y-2 border-l border-indigo-200/90">
+                {/* Compact stack under Office */}
+                <div className="relative pl-3.5 ml-3 space-y-1.5 border-l border-indigo-200/90">
                   {officeChildren.map((child) => {
                     const tTheme = getOrgUnitTheme(child.id);
                     const nestedChildren = getOrgUnitChildren(child.id);
                     return (
-                      <div key={child.id} className="space-y-2">
+                      <div key={child.id} className="space-y-1.5">
                         <button
                           type="button"
                           onClick={() => handleSelectUnit(child.id)}
-                          className={`w-full text-left px-4 py-3 min-h-[48px] rounded-xl border transition duration-150 flex items-center justify-between gap-3 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
+                          title={unitName(child.id, child.name)}
+                          className={`w-full text-left px-3 py-2.5 min-h-[42px] rounded-xl border transition duration-150 flex items-center justify-between gap-2 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <div
-                              className={`w-8 h-8 rounded-lg ${tTheme.iconBg} ${tTheme.iconText} flex items-center justify-center shrink-0`}
+                              className={`w-7 h-7 rounded-lg ${tTheme.iconBg} ${tTheme.iconText} flex items-center justify-center shrink-0`}
                             >
-                              {getUnitIcon(child.id, 'w-4 h-4')}
+                              {getUnitIcon(child.id, 'w-3.5 h-3.5')}
                             </div>
-                            <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
+                            <span className="font-extrabold text-xs sm:text-[13px] text-slate-900 truncate whitespace-nowrap">
                               {unitName(child.id, child.name)}
                             </span>
                           </div>
                           <span
-                            className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap ${tTheme.subtleText}`}
+                            className={`inline-flex items-center gap-0.5 text-[11px] font-bold shrink-0 whitespace-nowrap ${tTheme.subtleText}`}
                           >
                             <span>{t('ግባ', 'Enter')}</span>
-                            <ChevronRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
+                            <ChevronRight className="w-3.5 h-3.5 opacity-70 group-hover:translate-x-0.5 transition-transform" />
                           </span>
                         </button>
 
                         {nestedChildren.length > 0 && (
-                          <div className="pl-4 sm:pl-5 ml-3 space-y-2 border-l border-emerald-200">
+                          <div className="pl-3.5 ml-2.5 space-y-1.5 border-l border-emerald-200">
                             {nestedChildren.map((subChild) => {
                               const sTheme = getOrgUnitTheme(subChild.id);
                               return (
@@ -722,23 +762,24 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                                   key={subChild.id}
                                   type="button"
                                   onClick={() => handleSelectUnit(subChild.id)}
-                                  className={`w-full text-left px-3.5 py-2.5 min-h-[44px] rounded-xl border transition duration-150 flex items-center justify-between gap-3 cursor-pointer group ${sTheme.surfaceBg} ${sTheme.surfaceBorder} ${sTheme.surfaceHover}`}
+                                  title={unitName(subChild.id, subChild.name)}
+                                  className={`w-full text-left px-3 py-2 min-h-[40px] rounded-xl border transition duration-150 flex items-center justify-between gap-2 cursor-pointer group ${sTheme.surfaceBg} ${sTheme.surfaceBorder} ${sTheme.surfaceHover}`}
                                 >
-                                  <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
                                     <div
-                                      className={`w-7 h-7 rounded-lg ${sTheme.iconBg} ${sTheme.iconText} flex items-center justify-center shrink-0`}
+                                      className={`w-6 h-6 rounded-lg ${sTheme.iconBg} ${sTheme.iconText} flex items-center justify-center shrink-0`}
                                     >
                                       {getUnitIcon(subChild.id, 'w-3.5 h-3.5')}
                                     </div>
-                                    <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
+                                    <span className="font-extrabold text-xs text-slate-900 truncate whitespace-nowrap">
                                       {unitName(subChild.id, subChild.name)}
                                     </span>
                                   </div>
                                   <span
-                                    className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap ${sTheme.subtleText}`}
+                                    className={`inline-flex items-center gap-0.5 text-[11px] font-bold shrink-0 whitespace-nowrap ${sTheme.subtleText}`}
                                   >
                                     <span>{t('ግባ', 'Enter')}</span>
-                                    <ChevronRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
+                                    <ChevronRight className="w-3.5 h-3.5 opacity-70 group-hover:translate-x-0.5 transition-transform" />
                                   </span>
                                 </button>
                               );
@@ -751,33 +792,36 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                 </div>
               </div>
 
-              {/* Branch 2: Spiritual Sector Council */}
-              <div className="space-y-3">
+              {/* Branch 2: Spiritual Sector Council (7 columns, balanced 2-column sub-grid so 12 ministries fit cleanly alongside Office) */}
+              <div className="lg:col-span-7 space-y-2.5 min-w-0">
                 <div
-                  className={`flex items-center justify-between gap-3 p-4 rounded-xl border shadow-2xs ${spiritualTheme.surfaceBg} ${spiritualTheme.surfaceBorder}`}
+                  className={`flex items-center justify-between gap-2.5 p-3.5 rounded-xl border shadow-2xs ${spiritualTheme.surfaceBg} ${spiritualTheme.surfaceBorder}`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div
-                      className={`w-10 h-10 rounded-xl ${spiritualTheme.iconBg} ${spiritualTheme.iconText} flex items-center justify-center shrink-0`}
+                      className={`w-9 h-9 rounded-xl ${spiritualTheme.iconBg} ${spiritualTheme.iconText} flex items-center justify-center shrink-0`}
                     >
                       {getUnitIcon('spiritual_council', 'w-4 h-4')}
                     </div>
-                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                    <h3
+                      title={unitName(spiritualUnit.id, spiritualUnit.name)}
+                      className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug whitespace-nowrap truncate"
+                    >
                       {unitName(spiritualUnit.id, spiritualUnit.name)}
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSelectUnit('spiritual_council')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl ${spiritualTheme.buttonBg} ${spiritualTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl ${spiritualTheme.buttonBg} ${spiritualTheme.buttonHover} text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap`}
                   >
                     <KeyRound className="w-3.5 h-3.5 text-sky-200 shrink-0" />
                     <span>{t('ግባ', 'Enter')}</span>
                   </button>
                 </div>
 
-                {/* Vertical stack under Spiritual Sector Council */}
-                <div className="pl-4 sm:pl-5 ml-3 sm:ml-4 space-y-2 border-l border-sky-200/90">
+                {/* Compact 2-column grid under Spiritual Sector Council */}
+                <div className="pl-3.5 ml-3 border-l border-sky-200/90 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {spiritualChildren.map((child) => {
                     const tTheme = getOrgUnitTheme(child.id);
                     return (
@@ -785,24 +829,20 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                         key={child.id}
                         type="button"
                         onClick={() => handleSelectUnit(child.id)}
-                        className={`w-full text-left px-4 py-3 min-h-[48px] rounded-xl border transition duration-150 flex items-center justify-between gap-3 cursor-pointer group ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
+                        title={unitName(child.id, child.name)}
+                        className={`w-full text-left px-3 py-2.5 min-h-[42px] rounded-xl border transition duration-150 flex items-center justify-between gap-2 cursor-pointer group min-w-0 ${tTheme.surfaceBg} ${tTheme.surfaceBorder} ${tTheme.surfaceHover}`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
                           <div
-                            className={`w-8 h-8 rounded-lg ${tTheme.iconBg} ${tTheme.iconText} flex items-center justify-center shrink-0`}
+                            className={`w-7 h-7 rounded-lg ${tTheme.iconBg} ${tTheme.iconText} flex items-center justify-center shrink-0`}
                           >
-                            {getUnitIcon(child.id, 'w-4 h-4')}
+                            {getUnitIcon(child.id, 'w-3.5 h-3.5')}
                           </div>
-                          <span className="font-extrabold text-xs sm:text-sm text-slate-900 leading-snug">
+                          <span className="font-extrabold text-xs sm:text-[13px] text-slate-900 truncate whitespace-nowrap">
                             {unitName(child.id, child.name)}
                           </span>
                         </div>
-                        <span
-                          className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap ${tTheme.subtleText}`}
-                        >
-                          <span>{t('ግባ', 'Enter')}</span>
-                          <ChevronRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
-                        </span>
+                        <ChevronRight className={`w-4 h-4 opacity-70 shrink-0 group-hover:translate-x-0.5 transition-transform ${tTheme.subtleText}`} />
                       </button>
                     );
                   })}

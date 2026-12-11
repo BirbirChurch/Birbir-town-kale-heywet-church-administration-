@@ -18,7 +18,9 @@ import {
   Mail,
   Bot,
   FolderOpen,
-  Users
+  Users,
+  ChevronDown,
+  Database
 } from 'lucide-react';
 import {
   Role,
@@ -2625,6 +2627,37 @@ return () => {
   const quickJsonInputRef = useRef<HTMLInputElement>(null);
   const [quickJsonFeedback, setQuickJsonFeedback] = useState<string>('');
   const [quickJsonError, setQuickJsonError] = useState<string>('');
+  const [isJsonMenuOpen, setIsJsonMenuOpen] = useState(false);
+  const jsonMenuRef = useRef<HTMLDivElement>(null);
+  const [sidebarGroupsOpen, setSidebarGroupsOpen] = useState<{
+    admin: boolean;
+    governance: boolean;
+    office: boolean;
+    spiritual: boolean;
+  }>({
+    admin: true,
+    governance: true,
+    office: true,
+    spiritual: true
+  });
+
+  useEffect(() => {
+    if (!isJsonMenuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (jsonMenuRef.current && !jsonMenuRef.current.contains(e.target as Node)) {
+        setIsJsonMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsJsonMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isJsonMenuOpen]);
 
   const handleQuickJsonUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2725,53 +2758,55 @@ return (
             announcementsCount={(appData.announcements || []).length}
           />
 
-          {/* Reassurance, JSON Import/Export & Scope Banner */}
+          {/* Single-Line Scope, Name Script & JSON Menu Bar */}
           {appData && (
-            <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-blue-950 text-white px-4 py-2 border-b border-indigo-800/60 print:hidden text-xs">
-              <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            <div className="relative z-20 bg-gradient-to-r from-indigo-950 via-slate-900 to-blue-950 text-white px-3 sm:px-6 py-2 border-b border-indigo-800/60 print:hidden text-xs">
+              <div className="max-w-[1440px] mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   {loggedInChapel ? (
-                    <span className="font-bold text-amber-200">
+                    <span className="font-bold text-amber-200 truncate whitespace-nowrap">
                       {chapelLabel(loggedInChapel)} — {t('የቻፕሉ መረጃ ብቻ ገጽ', 'Chapel Scoped View')}
                     </span>
                   ) : currentUserRole === 'children_coordinator' ? (
-                    <span className="font-bold text-emerald-200">
-                      {t('የልጆች አገልግሎት › የልጆች አገልግሎት አስተባባሪ (ሙሉ መቆጣጠሪያ)', 'Children Ministry › Children Coordinator (Full Control)')}
+                    <span className="font-bold text-emerald-200 truncate whitespace-nowrap">
+                      {t('የልጆች አገልግሎት › አስተባባሪ (ሙሉ መቆጣጠሪያ)', 'Children Ministry › Coordinator (Full Control)')}
                     </span>
                   ) : currentUserRole === 'youth_coordinator' ? (
-                    <span className="font-bold text-emerald-200">
-                      {t('የወጣቶች አገልግሎት › የወጣቶች አገልግሎት አስተባባሪ (ሙሉ መቆጣጠሪያ)', 'Youth Ministry › Youth Coordinator (Full Control)')}
+                    <span className="font-bold text-emerald-200 truncate whitespace-nowrap">
+                      {t('የወጣቶች አገልግሎት › አስተባባሪ (ሙሉ መቆጣጠሪያ)', 'Youth Ministry › Coordinator (Full Control)')}
                     </span>
                   ) : loggedInUnit === 'youth_ministry' ? (
-                    <span className="font-bold text-purple-200">
+                    <span className="font-bold text-purple-200 truncate whitespace-nowrap">
                       {t('የወጣቶች አገልግሎት › የመሪዎች ገጽ', 'Youth Ministry › Leaders Page')}
                     </span>
                   ) : loggedInUnit ? (
-                    <span className="font-bold text-slate-100">
+                    <span className="font-bold text-slate-100 truncate whitespace-nowrap">
                       {unitName(loggedInUnit, getOrgUnitById(loggedInUnit)?.name || t('የቤተክርስቲያን ፖርታል', 'Church Portal'))}
                     </span>
                   ) : (
-                    <span className="font-bold text-emerald-200 tabular-nums">
-                      {t('ዋና አዲሚን (Super Admin)', 'Super Admin')} — {t('የቤተክርስቲያን አባላት፦', 'Members:')} {(appData.churchMembers || []).length} · {t('ወጣቶች (15-29)፦', 'Youth (15-29):')} {memberAgeCohorts.youth15to29} · {t('ጎልማሶች (30-59)፦', 'Adults (30-59):')} {memberAgeCohorts.adults30to59} · {t('አዛውንቶች (60 እና ከዛ በላይ)፦', 'Seniors (60+):')} {memberAgeCohorts.seniors60Plus} · {t('ልጆች፦', 'Children:')} {(appData.churchChildren || []).length} · {t('ሰንበት ተማሪዎች፦', 'Sunday School:')} {countStudentsInData(appData)}
+                    <span
+                      className="font-bold text-emerald-200 tabular-nums truncate whitespace-nowrap"
+                      title={`${t('ዋና አዲሚን', 'Super Admin')} — ${t('አባላት፦', 'Members:')} ${(appData.churchMembers || []).length} · ${t('ወጣቶች (15-29)፦', 'Youth:')} ${memberAgeCohorts.youth15to29} · ${t('ጎልማሶች (30-59)፦', 'Adults:')} ${memberAgeCohorts.adults30to59} · ${t('አዛውንቶች (60+)፦', 'Seniors:')} ${memberAgeCohorts.seniors60Plus} · ${t('ልጆች፦', 'Children:')} ${(appData.churchChildren || []).length} · ${t('ሰንበት ተማሪዎች፦', 'Students:')} ${countStudentsInData(appData)}`}
+                    >
+                      {t('ዋና አዲሚን', 'Super Admin')} · {t('አባላት', 'Members')} {(appData.churchMembers || []).length} · {t('ወጣት', 'Youth')} {memberAgeCohorts.youth15to29} · {t('ጎልማሳ', 'Adults')} {memberAgeCohorts.adults30to59} · {t('ልጆች', 'Children')} {(appData.churchChildren || []).length} · {t('ተማሪ', 'Students')} {countStudentsInData(appData)}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  {/* Direct Amharic <-> English Name Script Mode Switcher + Converter Modal */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {/* Direct Amharic <-> English Name Script Mode Switcher */}
                   <div
-                    className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg p-0.5"
+                    className="flex items-center gap-0.5 bg-slate-800 border border-slate-700 rounded-lg p-0.5 shrink-0"
                     title="ስሞችን ያለ ትርጉም በቀጥታ ወደ እንግሊዝኛ ፊደል መቀየሪያ ምርጫ"
                   >
-                    <span className="px-1.5 text-[10px] font-bold text-slate-300 flex items-center gap-1">
-                      <Languages className="w-3 h-3 text-amber-300" />
+                    <span className="px-1.5 text-[10px] font-bold text-slate-300 flex items-center gap-1 whitespace-nowrap">
+                      <Languages className="w-3 h-3 text-amber-300 shrink-0" />
                       <span className="hidden sm:inline">ስም፦</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => handleChangeNameScriptMode('am')}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
                         nameScriptMode === 'am' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:bg-white/10'
                       }`}
                     >
@@ -2780,7 +2815,7 @@ return (
                     <button
                       type="button"
                       onClick={() => handleChangeNameScriptMode('both')}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
                         nameScriptMode === 'both' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:bg-white/10'
                       }`}
                     >
@@ -2789,7 +2824,7 @@ return (
                     <button
                       type="button"
                       onClick={() => handleChangeNameScriptMode('en')}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
                         nameScriptMode === 'en' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:bg-white/10'
                       }`}
                     >
@@ -2800,15 +2835,15 @@ return (
                   <button
                     type="button"
                     onClick={() => setIsTransliteratorModalOpen(true)}
-                    className="bg-cyan-700 hover:bg-cyan-600 text-white font-bold px-2.5 py-1 rounded-lg text-[11px] transition flex items-center gap-1 cursor-pointer"
+                    className="bg-cyan-700 hover:bg-cyan-600 text-white font-bold px-2.5 py-1 rounded-lg text-[11px] transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     title="ማንኛውንም ስም ያለ ትርጉም ቀጥታ ወደ እንግሊዝኛ መቀየሪያ መሳሪያ"
                   >
-                    <Languages className="w-3.5 h-3.5" />
-                    <span>ስም ወደ EN ቀይር</span>
+                    <Languages className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('ስም ወደ EN', 'Name → EN')}</span>
                   </button>
 
                   {currentUserRole === 'admin' && (
-                    <>
+                    <div className="relative shrink-0" ref={jsonMenuRef}>
                       <input
                         ref={quickJsonInputRef}
                         type="file"
@@ -2818,41 +2853,67 @@ return (
                       />
                       <button
                         type="button"
-                        onClick={() => quickJsonInputRef.current?.click()}
-                        className="bg-indigo-700 hover:bg-indigo-600 text-white font-bold px-3 py-1 rounded-lg text-[11px] transition cursor-pointer"
+                        onClick={() => setIsJsonMenuOpen((v) => !v)}
+                        aria-expanded={isJsonMenuOpen}
+                        className="bg-indigo-700 hover:bg-indigo-600 text-amber-200 border border-indigo-500/60 font-bold px-3 py-1 rounded-lg text-[11px] transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
-                        JSON ጫን
+                        <Database className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t('JSON / ባክአፕ ሜኑ', 'JSON / Backup')}</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${isJsonMenuOpen ? 'rotate-180' : ''}`}
+                        />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => exportBackupJSON(appData)}
-                        className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1 rounded-lg text-[11px] transition cursor-pointer"
-                      >
-                        ባክአፕ አውርድ (JSON)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsSyncModalOpen(true)}
-                        className="bg-blue-800 hover:bg-blue-700 text-amber-300 font-bold px-3 py-1 rounded-lg text-[11px] transition border border-blue-700 cursor-pointer"
-                      >
-                        ዳታቤዝ & JSON መቀበያ
-                      </button>
-                    </>
+
+                      {isJsonMenuOpen && (
+                        <div className="absolute right-0 top-full mt-2 z-50 w-56 bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-xl p-1.5 space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsJsonMenuOpen(false);
+                              quickJsonInputRef.current?.click();
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-indigo-50 text-indigo-950 transition cursor-pointer whitespace-nowrap"
+                          >
+                            {t('JSON ፋይል ጫን', 'Upload JSON File')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsJsonMenuOpen(false);
+                              exportBackupJSON(appData);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-emerald-50 text-emerald-900 transition cursor-pointer whitespace-nowrap"
+                          >
+                            {t('ባክአፕ አውርድ (JSON)', 'Download Backup (JSON)')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsJsonMenuOpen(false);
+                              setIsSyncModalOpen(true);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-blue-50 text-blue-950 transition cursor-pointer whitespace-nowrap"
+                          >
+                            {t('ዳታቤዝ & JSON መቀበያ', 'Database & JSON Sync')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
               {quickJsonFeedback && (
-                <div className="max-w-7xl mx-auto mt-2 bg-emerald-800/90 border border-emerald-400/50 text-emerald-100 px-3 py-1.5 rounded-lg font-bold text-[11px]">
+                <div className="max-w-[1440px] mx-auto mt-2 bg-emerald-800/90 border border-emerald-400/50 text-emerald-100 px-3 py-1.5 rounded-lg font-bold text-[11px]">
                   {quickJsonFeedback}
                 </div>
               )}
               {quickJsonError && (
-                <div className="max-w-7xl mx-auto mt-2 bg-rose-800/95 border border-rose-400/60 text-rose-100 px-3 py-1.5 rounded-lg font-bold text-[11px]">
+                <div className="max-w-[1440px] mx-auto mt-2 bg-rose-800/95 border border-rose-400/60 text-rose-100 px-3 py-1.5 rounded-lg font-bold text-[11px]">
                   {quickJsonError}
                 </div>
               )}
               {ageSyncFeedback && (
-                <div className="max-w-7xl mx-auto mt-2 bg-amber-500/95 border border-amber-300 text-slate-950 px-3 py-1.5 rounded-lg font-extrabold text-[11px]">
+                <div className="max-w-[1440px] mx-auto mt-2 bg-amber-500/95 border border-amber-300 text-slate-950 px-3 py-1.5 rounded-lg font-extrabold text-[11px]">
                   {ageSyncFeedback}
                 </div>
               )}
@@ -2938,24 +2999,41 @@ return (
                     </div>
 
                     {currentUserRole === 'admin' && (
-                      <div className="space-y-1 pb-3 mb-3 border-b border-slate-200">
-                        <div className="px-2 pb-1 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                          {t('የዋና አዲሚን መቆጣጠሪያ', 'Super Admin Controls')}
-                        </div>
+                      <div className="pb-2.5 mb-2.5 border-b border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSidebarGroupsOpen((prev) => ({ ...prev, admin: !prev.admin }))
+                          }
+                          className="w-full px-2 py-1.5 flex items-center justify-between text-[11px] font-extrabold text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5 whitespace-nowrap">
+                            <Shield className="w-3.5 h-3.5 text-blue-900 shrink-0" />
+                            <span>{t('የዋና አዲሚን ሜኑ (8)', 'Super Admin Menu (8)')}</span>
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              sidebarGroupsOpen.admin ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {sidebarGroupsOpen.admin && (
+                        <div className="mt-1 space-y-1">
                         <button
                           type="button"
                           onClick={() => {
                             setActiveAdminView('adminOverview');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          title={t('የዋና አዲሚን ገጽ (Overview)', 'Super Admin Overview')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'adminOverview'
                               ? 'bg-blue-900 text-white'
                               : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <Shield className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('የዋና አዲሚን ገጽ (Overview)', 'Super Admin Overview')}</span>
+                          <span className="truncate">{t('የዋና አዲሚን ገጽ', 'Super Admin Overview')}</span>
                         </button>
                         <button
                           type="button"
@@ -2963,14 +3041,15 @@ return (
                             setActiveAdminView('familyDirectoryTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          title={t('የቤተሰቦች መለያ ኮድ እና አባወራ', 'Families & Family IDs')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'familyDirectoryTab'
                               ? 'bg-emerald-700 text-white'
                               : 'text-slate-700 hover:bg-emerald-50'
                           }`}
                         >
                           <Users className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('የቤተሰቦች መለያ ኮድ እና አባወራ', 'Families & Family IDs')}</span>
+                          <span className="truncate">{t('የቤተሰቦች መለያ ኮድ', 'Families & IDs')}</span>
                         </button>
                         <button
                           type="button"
@@ -2978,14 +3057,15 @@ return (
                             setActiveAdminView('sectorGuidelinesFolderTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          title={t('ሙሉ መተዳደሪያ ደንብ (የሁሉም)', 'Full Constitution (All)')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'sectorGuidelinesFolderTab'
                               ? 'bg-amber-600 text-white'
                               : 'text-slate-700 hover:bg-amber-50'
                           }`}
                         >
                           <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('ሙሉ መተዳደሪያ ደንብ (የሁሉም)', 'Full Constitution (All)')}</span>
+                          <span className="truncate">{t('ሙሉ መተዳደሪያ ደንብ', 'Full Constitution')}</span>
                         </button>
                         <button
                           type="button"
@@ -2993,14 +3073,15 @@ return (
                             setActiveAdminView('churchOverviewStatsTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          title={t('አጠቃላይ ስታቲስቲክስ (ወ/ሴ/ድምር)', 'Overview Statistics (M/F/Total)')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'churchOverviewStatsTab'
                               ? 'bg-blue-900 text-white'
                               : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('አጠቃላይ ስታቲስቲክስ (ወ/ሴ/ድምር)', 'Overview Statistics (M/F/Total)')}</span>
+                          <span className="truncate">{t('አጠቃላይ ስታቲስቲክስ', 'Overview Statistics')}</span>
                         </button>
                         <button
                           type="button"
@@ -3008,14 +3089,15 @@ return (
                             setActiveAdminView('planDispatchTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          title={t(`የ${currentYear} ዕቅድ መላኪያ`, `${currentYear} Plan Sender`)}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'planDispatchTab'
                               ? 'bg-blue-900 text-white'
                               : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <Send className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t(`የ${currentYear} ዕቅድ መላኪያ`, `${currentYear} Plan Sender`)}</span>
+                          <span className="truncate">{t(`የ${currentYear} ዕቅድ መላኪያ`, `${currentYear} Plan Sender`)}</span>
                         </button>
                         <button
                           type="button"
@@ -3023,14 +3105,15 @@ return (
                             setActiveAdminView('pinManageTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          title={t('የሁሉም መግቢያ ቁልፎች (PINs)', 'Access PIN Manager')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'pinManageTab'
                               ? 'bg-blue-900 text-white'
                               : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('የሁሉም መግቢያ ቁልፎች (PINs)', 'Access PIN Manager')}</span>
+                          <span className="truncate">{t('የመግቢያ ቁልፎች (PINs)', 'Access PINs')}</span>
                         </button>
                         <button
                           type="button"
@@ -3039,15 +3122,16 @@ return (
                             setActiveAdminView('communityHubTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                          title={t('ኢሜይል እና ቴሌግራም ቦት', 'Email & Telegram Bot')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'communityHubTab'
                               ? 'bg-sky-700 text-white'
                               : 'text-slate-700 hover:bg-sky-50'
                           }`}
                         >
-                          <span className="flex items-start gap-2 min-w-0">
-                            <Mail className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                            <span className="leading-snug break-words">{t('ኢሜይል እና ቴሌግራም ቦት', 'Email & Telegram Bot')}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Mail className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{t('ኢሜይል & ቴሌግራም', 'Email & Telegram')}</span>
                           </span>
                           {(appData.notificationSubscribers?.length || 0) > 0 && (
                             <span
@@ -3067,15 +3151,16 @@ return (
                             setActiveAdminView('securityMonitorTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                          title={t('የደህንነት ቁጥጥር እና ብራውዘር እገዳ', 'Security & Browser Block')}
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'securityMonitorTab'
                               ? 'bg-rose-800 text-white'
                               : 'text-slate-700 hover:bg-rose-50'
                           }`}
                         >
-                          <span className="flex items-start gap-2 min-w-0">
-                            <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                            <span className="leading-snug break-words">{t('የደህንነት ቁጥጥር እና ብራውዘር እገዳ', 'Security & Browser Block')}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{t('የደህንነት ቁጥጥር', 'Security Monitor')}</span>
                           </span>
                           {(appData.failedLoginAttempts?.length || 0) > 0 && (
                             <span
@@ -3089,13 +3174,15 @@ return (
                             </span>
                           )}
                         </button>
+                        </div>
+                        )}
                       </div>
                     )}
 
                     {currentUserRole !== 'admin' &&
                       (loggedInUnit === 'general_assembly' || loggedInUnit === 'elders_council') && (
-                      <div className="space-y-1 pb-3 mb-3 border-b border-slate-200">
-                        <div className="px-2 pb-1 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+                      <div className="space-y-1 pb-2.5 mb-2.5 border-b border-slate-200">
+                        <div className="px-2 pb-1 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">
                           {loggedInUnit === 'general_assembly'
                             ? t('የጠቅላላ ጉባኤ አጠቃላይ እይታ', 'General Assembly Oversight')
                             : t('የሽማግሌዎች ጉባኤ አጠቃላይ እይታ', 'Elders Council Oversight')}
@@ -3106,14 +3193,14 @@ return (
                             setActiveAdminView('churchOverviewStatsTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'churchOverviewStatsTab'
                               ? 'bg-blue-900 text-white'
                               : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
                           <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('አጠቃላይ ስታቲስቲክስ (ወ/ሴ/ድምር)', 'Overview Statistics (M/F/Total)')}</span>
+                          <span className="truncate">{t('አጠቃላይ ስታቲስቲክስ', 'Overview Statistics')}</span>
                         </button>
                         <button
                           type="button"
@@ -3121,54 +3208,146 @@ return (
                             setActiveAdminView('sectorGuidelinesFolderTab');
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+                          className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
                             activeAdminView === 'sectorGuidelinesFolderTab'
                               ? 'bg-amber-600 text-white'
                               : 'text-slate-700 hover:bg-amber-50'
                           }`}
                         >
                           <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('ሙሉ መተዳደሪያ ደንብ (የሁሉም)', 'Full Constitution (All)')}</span>
+                          <span className="truncate">{t('ሙሉ መተዳደሪያ ደንብ', 'Full Constitution')}</span>
                         </button>
                       </div>
                     )}
 
-                    <div className="space-y-1">
-                      <div className="px-2 pb-1 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                        <Building2 className="w-3 h-3" />
+                    <div className="space-y-1.5">
+                      <div className="px-2 pb-0.5 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
+                        <Building2 className="w-3 h-3 shrink-0" />
                         <span>{t('የቤተ ክርስቲያን መዋቅር', 'Church Structure')}</span>
                       </div>
-                      {sidebarUnits.map((u) => {
-                        const isActive =
-                          ((currentUserRole !== 'admin' &&
-                            loggedInUnit !== 'general_assembly' &&
-                            loggedInUnit !== 'elders_council') ||
-                            activeAdminView === 'unitPage') &&
-                          activeOrgUnit === u.id;
-                        const indentPx = Math.max(0, (u.level - 1) * 12);
 
-                        const uTheme = getOrgUnitTheme(u.id);
-                        return (
-                          <button
-                            key={`nav_unit_${u.id}`}
-                            type="button"
-                            onClick={() => handleSelectUnit(u.id)}
-                            style={{ paddingLeft: `${10 + indentPx}px` }}
-                            className={`w-full text-left pr-2.5 py-2 rounded-xl text-xs transition flex items-start gap-2 cursor-pointer ${
-                              isActive
-                                ? `${uTheme.buttonBg} text-white font-bold shadow-xs`
-                                : `text-slate-800 ${uTheme.surfaceHover} hover:bg-indigo-50/70 font-semibold`
-                            }`}
-                          >
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${
-                                isActive ? 'bg-amber-300' : uTheme.iconBg
+                      {(() => {
+                        const renderUnitBtn = (u: (typeof CHURCH_ORG_UNITS)[number], indentLevel = 0) => {
+                          const isActive =
+                            ((currentUserRole !== 'admin' &&
+                              loggedInUnit !== 'general_assembly' &&
+                              loggedInUnit !== 'elders_council') ||
+                              activeAdminView === 'unitPage') &&
+                            activeOrgUnit === u.id;
+                          const uTheme = getOrgUnitTheme(u.id);
+                          const label = unitName(u.id, u.name);
+                          return (
+                            <button
+                              key={`nav_unit_${u.id}`}
+                              type="button"
+                              onClick={() => handleSelectUnit(u.id)}
+                              title={label}
+                              style={{ paddingLeft: `${10 + indentLevel * 10}px` }}
+                              className={`w-full text-left pr-2.5 py-1.5 rounded-xl text-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                                isActive
+                                  ? `${uTheme.buttonBg} text-white font-bold shadow-xs`
+                                  : `text-slate-800 ${uTheme.surfaceHover} hover:bg-indigo-50/70 font-semibold`
                               }`}
-                            />
-                            <span className="leading-snug break-words">{unitName(u.id, u.name)}</span>
-                          </button>
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  isActive ? 'bg-amber-300' : uTheme.iconBg
+                                }`}
+                              />
+                              <span className="truncate">{label}</span>
+                            </button>
+                          );
+                        };
+
+                        const topUnits = sidebarUnits.filter(
+                          (u) =>
+                            u.id === 'general_assembly' ||
+                            u.id === 'auditor' ||
+                            u.id === 'elders_council'
                         );
-                      })}
+                        const officeGroupUnits = sidebarUnits.filter(
+                          (u) =>
+                            u.id === 'office' ||
+                            u.parentId === 'office' ||
+                            u.parentId === 'holistic_community'
+                        );
+                        const spiritualGroupUnits = sidebarUnits.filter(
+                          (u) =>
+                            u.id === 'spiritual_council' || u.parentId === 'spiritual_council'
+                        );
+
+                        return (
+                          <div className="space-y-1.5">
+                            {topUnits.length > 0 && (
+                              <div className="space-y-0.5">
+                                {topUnits.map((u) => renderUnitBtn(u, u.level - 1))}
+                              </div>
+                            )}
+
+                            {officeGroupUnits.length > 0 && (
+                              <div className="pt-1 border-t border-slate-100">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSidebarGroupsOpen((prev) => ({ ...prev, office: !prev.office }))
+                                  }
+                                  className="w-full px-2 py-1 flex items-center justify-between text-[11px] font-extrabold text-indigo-900 hover:bg-indigo-50/70 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                >
+                                  <span className="truncate">
+                                    {t(`ጽሕፈት ቤት (${officeGroupUnits.length})`, `Church Office (${officeGroupUnits.length})`)}
+                                  </span>
+                                  <ChevronDown
+                                    className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                                      sidebarGroupsOpen.office ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+                                {sidebarGroupsOpen.office && (
+                                  <div className="mt-0.5 space-y-0.5">
+                                    {officeGroupUnits.map((u) =>
+                                      renderUnitBtn(u, Math.max(0, u.level - 3))
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {spiritualGroupUnits.length > 0 && (
+                              <div className="pt-1 border-t border-slate-100">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSidebarGroupsOpen((prev) => ({
+                                      ...prev,
+                                      spiritual: !prev.spiritual
+                                    }))
+                                  }
+                                  className="w-full px-2 py-1 flex items-center justify-between text-[11px] font-extrabold text-sky-900 hover:bg-sky-50/70 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                >
+                                  <span className="truncate">
+                                    {t(
+                                      `የመንፈሳዊ ዘርፍ ጉባኤ (${spiritualGroupUnits.length})`,
+                                      `Spiritual Council (${spiritualGroupUnits.length})`
+                                    )}
+                                  </span>
+                                  <ChevronDown
+                                    className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                                      sidebarGroupsOpen.spiritual ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+                                {sidebarGroupsOpen.spiritual && (
+                                  <div className="mt-0.5 space-y-0.5">
+                                    {spiritualGroupUnits.map((u) =>
+                                      renderUnitBtn(u, Math.max(0, u.level - 3))
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </aside>
                 </>

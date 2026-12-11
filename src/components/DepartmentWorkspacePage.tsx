@@ -111,6 +111,7 @@ import {
   parseMemberNumericAge
 } from '../utils/chapelDemographics';
 import type { AutoApplyDispatchMode } from './PlanDispatchPanel';
+import { CompactMenuTabBar, ActionMenuBar, ActionMenuItem } from './CompactMenuTabBar';
 
 const ChurchMasterTab = lazyWithRetry(() =>
   import('./ChurchMasterTab').then((m) => ({ default: m.ChurchMasterTab }))
@@ -2221,151 +2222,168 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
       )}
       {/* Department Header & Contextual Breadcrumb */}
       <section className={`${unitTheme.surfaceBg} border ${unitTheme.surfaceBorder} rounded-2xl p-5 sm:p-6 shadow-xs`}>
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <span>{t('የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን', 'Birbir Kale Heywot Church')}</span>
-              {breadcrumb.map((b) => (
-                <React.Fragment key={b.id}>
-                  <span className="text-slate-300">/</span>
-                  {canNavigateToUnit(b.id) && b.id !== unitId ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectUnit(b.id)}
-                      className="hover:text-blue-800 hover:underline cursor-pointer"
-                    >
-                      {getUnitLabel(b.id, b.name)}
-                    </button>
-                  ) : (
-                    <span className={b.id === unitId ? 'text-blue-900 font-bold' : ''}>
-                      {getUnitLabel(b.id, b.name)}
-                    </span>
-                  )}
-                </React.Fragment>
-              ))}
+        <div className="space-y-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 overflow-x-auto whitespace-nowrap">
+                <span className="shrink-0">{t('የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን', 'Birbir Kale Heywot Church')}</span>
+                {breadcrumb.map((b) => (
+                  <React.Fragment key={b.id}>
+                    <span className="text-slate-300 shrink-0">/</span>
+                    {canNavigateToUnit(b.id) && b.id !== unitId ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectUnit(b.id)}
+                        className="hover:text-blue-800 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        {getUnitLabel(b.id, b.name)}
+                      </button>
+                    ) : (
+                      <span className={`shrink-0 whitespace-nowrap ${b.id === unitId ? 'text-blue-900 font-bold' : ''}`}>
+                        {getUnitLabel(b.id, b.name)}
+                      </span>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+              <h2
+                title={getUnitLabel(unitId, unit.name)}
+                className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight sm:whitespace-nowrap truncate"
+              >
+                {getUnitLabel(unitId, unit.name)}
+              </h2>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              {getUnitLabel(unitId, unit.name)}
-            </h2>
-            <PageCustomNoteBanner note={resolvedSettings.customHeaderNote} />
-            {primarySectorLeaders.length > 0 && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-blue-900 bg-blue-50 border border-blue-200 px-2 py-1 rounded-lg">
-                  <UserCheck className="w-3 h-3 text-blue-700 shrink-0" />
-                  <span>{t('የዘርፉ መሪ፦', 'Sector Leader:')}</span>
-                </span>
-                {primarySectorLeaders.map((ldr) => (
-                  <span
-                    key={ldr.id}
-                    className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold bg-slate-50 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg max-w-full"
-                    title={ldr.roleTitle}
-                  >
-                    <span className="font-extrabold text-slate-950">{ldr.name}</span>
-                    {ldr.roleTitle && ldr.roleTitle !== '—' && (
-                      <span className="text-blue-800 font-semibold">· {ldr.roleTitle}</span>
-                    )}
-                    {ldr.phone && (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-slate-600">
-                        <Phone className="w-2.5 h-2.5 text-blue-700" />
-                        {ldr.phone}
-                      </span>
-                    )}
-                  </span>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('leaders')}
-                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-1 rounded-lg cursor-pointer print:hidden"
-                  title={t('የዘርፉን መሪዎች አስተካክል ወይም ቀይር', 'Edit or Change Sector Leader')}
-                >
-                  <ArrowLeftRight className="w-3 h-3" />
-                  <span>{t('መሪ ቀይር', 'Change Leader')}</span>
-                </button>
-              </div>
-            )}
-            {assignedSectorMinisters.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-teal-900 bg-teal-50 border border-teal-200 px-2 py-1 rounded-lg">
-                  <UserCheck className="w-3 h-3 text-teal-700 shrink-0" />
-                  <span>{t('የተመደበ አገልጋይ (HR)፦', 'Assigned Minister (HR):')}</span>
-                </span>
-                {(showAllHeaderMinisters
-                  ? assignedSectorMinisters
-                  : assignedSectorMinisters.slice(0, 3)
-                ).map((hm) => (
-                  <span
-                    key={hm.id}
-                    className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold bg-slate-50 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg max-w-full"
-                    title={hm.roleTitle}
-                  >
-                    <span className="font-extrabold text-slate-950">{hm.name}</span>
-                    {hm.roleTitle && hm.roleTitle !== '—' && (
-                      <span className="text-indigo-800 font-semibold">· {hm.roleTitle}</span>
-                    )}
-                    {hm.phone && (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-slate-600">
-                        <Phone className="w-2.5 h-2.5 text-teal-700" />
-                        {hm.phone}
-                      </span>
-                    )}
-                  </span>
-                ))}
-                {assignedSectorMinisters.length > 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllHeaderMinisters((v) => !v)}
-                    className="text-[11px] font-extrabold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 rounded-lg cursor-pointer"
-                  >
-                    {showAllHeaderMinisters
-                      ? t('ቀንስ', 'Show Less')
-                      : `+${assignedSectorMinisters.length - 3} ${t('ተጨማሪ', 'more')}`}
-                  </button>
-                )}
-                {canNavigateToUnit('admin_finance') && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectUnit('admin_finance')}
-                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 rounded-lg cursor-pointer print:hidden"
-                    title={t('በአስተዳደርና ፋይናንስ የምደባ መቀየሪያ ክፈት', 'Open Assignment Switcher in Admin & Finance')}
-                  >
-                    <ArrowLeftRight className="w-3 h-3" />
-                    <span>{t('ምደባ ቀይር', 'Reassign')}</span>
-                  </button>
-                )}
-              </div>
-            )}
+
+            <div className="flex items-center gap-2 shrink-0 overflow-x-auto print:hidden">
+              <button
+                type="button"
+                onClick={handleExportDepartmentExcel}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('Excel አውርድ', 'Export Excel')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Printer className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('አትም', 'Print')}</span>
+              </button>
+              {onUpdatePageSettings && (
+                <PageSettingsControl
+                  pageKey={deptPageKey}
+                  pageTitleAm={getUnitLabel(unitId, unit.name)}
+                  pageTitleEn={getUnitLabel(unitId, unit.name)}
+                  pageSubtitleAm="የዚህን ዘርፍ ነባሪ ንዑስ-ገጽ፣ ዋና አሃዞች፣ ተግባራት እና የሠንጠረዥ አቀማመጥ ያስተካክሉ"
+                  pageSubtitleEn="Configure default tab, KPI visibility, activity defaults & table density for this department"
+                  fields={deptSettingsFields}
+                  settings={resolvedSettings}
+                  onSaveSettings={(next) => onUpdatePageSettings(deptPageKey, next)}
+                />
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
-            <button
-              type="button"
-              onClick={handleExportDepartmentExcel}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white transition cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{t('Excel አውርድ', 'Export Excel')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer whitespace-nowrap"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
-            {onUpdatePageSettings && (
-              <PageSettingsControl
-                pageKey={deptPageKey}
-                pageTitleAm={getUnitLabel(unitId, unit.name)}
-                pageTitleEn={getUnitLabel(unitId, unit.name)}
-                pageSubtitleAm="የዚህን ዘርፍ ነባሪ ንዑስ-ገጽ፣ ዋና አሃዞች፣ ተግባራት እና የሠንጠረዥ አቀማመጥ ያስተካክሉ"
-                pageSubtitleEn="Configure default tab, KPI visibility, activity defaults & table density for this department"
-                fields={deptSettingsFields}
-                settings={resolvedSettings}
-                onSaveSettings={(next) => onUpdatePageSettings(deptPageKey, next)}
-              />
-            )}
-          </div>
+          <PageCustomNoteBanner note={resolvedSettings.customHeaderNote} />
+
+          {(primarySectorLeaders.length > 0 || assignedSectorMinisters.length > 0) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[11px]">
+              {primarySectorLeaders.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+                  <span className="inline-flex items-center gap-1 font-extrabold text-blue-900 whitespace-nowrap shrink-0">
+                    <UserCheck className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                    <span>{t('የዘርፉ መሪ፦', 'Sector Leader:')}</span>
+                  </span>
+                  {primarySectorLeaders.slice(0, 2).map((ldr) => (
+                    <span
+                      key={ldr.id}
+                      className="inline-flex items-center gap-1.5 font-bold bg-white/90 border border-slate-200 text-slate-800 px-2.5 py-0.5 rounded-lg whitespace-nowrap shrink-0"
+                      title={`${ldr.name}${ldr.roleTitle && ldr.roleTitle !== '—' ? ` · ${ldr.roleTitle}` : ''}`}
+                    >
+                      <span className="font-extrabold text-slate-950">{ldr.name}</span>
+                      {ldr.roleTitle && ldr.roleTitle !== '—' && (
+                        <span className="text-blue-800 font-semibold max-w-[160px] truncate">· {ldr.roleTitle}</span>
+                      )}
+                      {ldr.phone && (
+                        <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-slate-600 tabular-nums">
+                          <Phone className="w-2.5 h-2.5 text-blue-700" />
+                          {ldr.phone}
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                  {primarySectorLeaders.length > 2 && (
+                    <span className="text-[11px] font-bold text-slate-600 whitespace-nowrap shrink-0">
+                      +{primarySectorLeaders.length - 2}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('leaders')}
+                    className="inline-flex items-center gap-1 font-extrabold text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-lg cursor-pointer whitespace-nowrap shrink-0 print:hidden"
+                    title={t('የዘርፉን መሪዎች አስተካክል ወይም ቀይር', 'Edit or Change Sector Leader')}
+                  >
+                    <ArrowLeftRight className="w-3 h-3" />
+                    <span>{t('መሪ ቀይር', 'Change Leader')}</span>
+                  </button>
+                </div>
+              )}
+
+              {assignedSectorMinisters.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+                  <span className="inline-flex items-center gap-1 font-extrabold text-teal-900 whitespace-nowrap shrink-0">
+                    <UserCheck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    <span>{t('የተመደበ አገልጋይ (HR)፦', 'Assigned Minister (HR):')}</span>
+                  </span>
+                  {(showAllHeaderMinisters
+                    ? assignedSectorMinisters
+                    : assignedSectorMinisters.slice(0, 2)
+                  ).map((hm) => (
+                    <span
+                      key={hm.id}
+                      className="inline-flex items-center gap-1.5 font-bold bg-white/90 border border-slate-200 text-slate-800 px-2.5 py-0.5 rounded-lg whitespace-nowrap shrink-0"
+                      title={hm.roleTitle}
+                    >
+                      <span className="font-extrabold text-slate-950">{hm.name}</span>
+                      {hm.roleTitle && hm.roleTitle !== '—' && (
+                        <span className="text-indigo-800 font-semibold max-w-[160px] truncate">· {hm.roleTitle}</span>
+                      )}
+                      {hm.phone && (
+                        <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-slate-600 tabular-nums">
+                          <Phone className="w-2.5 h-2.5 text-teal-700" />
+                          {hm.phone}
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                  {assignedSectorMinisters.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHeaderMinisters((v) => !v)}
+                      className="text-[11px] font-extrabold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {showAllHeaderMinisters
+                        ? t('ቀንስ', 'Show Less')
+                        : `+${assignedSectorMinisters.length - 2} ${t('ተጨማሪ', 'more')}`}
+                    </button>
+                  )}
+                  {canNavigateToUnit('admin_finance') && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectUnit('admin_finance')}
+                      className="inline-flex items-center gap-1 font-extrabold text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-lg cursor-pointer whitespace-nowrap shrink-0 print:hidden"
+                      title={t('በአስተዳደርና ፋይናንስ የምደባ መቀየሪያ ክፈት', 'Open Assignment Switcher in Admin & Finance')}
+                    >
+                      <ArrowLeftRight className="w-3 h-3" />
+                      <span>{t('ምደባ ቀይር', 'Reassign')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Unit KPI Strip */}
@@ -2461,26 +2479,15 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         )}
 
         {/* Sub-page Navigation Tabs */}
-        <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-1.5 print:hidden">
-          {tabs.map((t) => {
-            const Icon = t.icon;
-            const isActive = activeSubTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveSubTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? `${unitTheme.buttonBg} text-white shadow-xs`
-                    : 'bg-white/90 border border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+        <div className="mt-4 pt-3.5 border-t border-slate-100">
+          <CompactMenuTabBar
+            items={tabs}
+            activeId={activeSubTab}
+            onSelect={(id) => setActiveSubTab(id as SubTabId)}
+            maxInline={5}
+            activeButtonClass={`${unitTheme.buttonBg} text-white shadow-xs`}
+            inactiveButtonClass="bg-white/95 border border-slate-200 text-slate-700 hover:bg-slate-100"
+          />
         </div>
       </section>
 
@@ -2488,16 +2495,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
 
       {unitId === 'general_assembly' && (
         <section className="bg-gradient-to-r from-indigo-50/90 via-amber-50/60 to-white border border-indigo-200 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-indigo-900 text-amber-300 flex items-center justify-center shrink-0">
                 <Landmark className="w-5 h-5" />
               </div>
-              <div>
-                <div className="text-[11px] font-extrabold text-indigo-800 uppercase tracking-wide">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-extrabold text-indigo-800 uppercase tracking-wide whitespace-nowrap truncate">
                   {t('የሁሉም የበላይ ከፍተኛ ሥልጣን አካል · አንቀጽ 20–21 (ገጽ 27–30)', 'Supreme Church Authority · Articles 20–21 (Pages 27–30)')}
                 </div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5 sm:whitespace-nowrap truncate">
                   {t(
                     'የአጥቢያ ቤተ ክርስቲያን የአባላት ጠቅላላ ጉባኤ — ከሽማግሌዎችና ከኦዲተር በላይ ከፍተኛው ባለሥልጣን',
                     'Local Church General Assembly — Supreme Authority Above Elders Council & Independent Auditor'
@@ -2505,14 +2512,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 </h3>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 print:hidden">
               {activeSubTab !== 'governance_exec' && (
                 <button
                   type="button"
                   onClick={() => openGovernanceSection('assembly_council')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Gavel className="w-3.5 h-3.5" />
+                  <Gavel className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('የጠቅላላ ጉባኤ ስብሰባና ውሳኔ (20–21)', 'Run General Assembly (20–21)')}</span>
                 </button>
               )}
@@ -2520,9 +2527,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('unit_charter')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('መተዳደሪያ ደንብ (አንቀጽ 20–21)', 'Charter (Art. 20–21)')}</span>
                 </button>
               )}
@@ -2530,9 +2537,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('elders_submissions')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {t(
                       `ለጠቅላላ ጉባኤ የቀረቡ (${submissions.filter((s) => s.status === 'endorsed_for_assembly').length})`,
@@ -2545,9 +2552,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('executive_reports')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-950 text-xs font-bold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-950 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('የሁሉም ገጽ ሪፖርት', 'All-Pages Report')}</span>
                 </button>
               )}
@@ -2609,16 +2616,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
 
       {unitId === 'auditor' && (
         <section className="bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-white border border-emerald-300 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
                 <Scale className="w-5 h-5" />
               </div>
-              <div>
-                <div className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wide">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wide whitespace-nowrap truncate">
                   {t('ገለልተኛ የአጥቢያ ኦዲተር · ከጠቅላላ ጉባኤ በታች · አንቀጽ 37 (ገጽ 27, 53–54)', 'Independent Parish Auditor · Under General Assembly · Article 37')}
                 </div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5 sm:whitespace-nowrap truncate">
                   {t(
                     'የአጥቢያ ቤተ ክርስቲያን ኦዲተር ኮሚቴ (2–3 ገለልተኛ አባላት · 3 ዓመት ዘመን)',
                     'Independent Church Audit Committee (2–3 Members · 3-Year Term)'
@@ -2626,14 +2633,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 </h3>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 print:hidden">
               {activeSubTab !== 'auditor_control' && (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('auditor_control')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Scale className="w-3.5 h-3.5" />
+                  <Scale className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('የኦዲት መቆጣጠሪያና ሰኔ 30 (37)', 'Audit Desk & Sene 30 (37)')}</span>
                 </button>
               )}
@@ -2641,9 +2648,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('unit_charter')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('ደንብና ሥልጣን (አንቀጽ 37)', 'Auditor Charter (Art. 37)')}</span>
                 </button>
               )}
@@ -2651,9 +2658,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('executive_reports')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('የሁሉም ገጽ የፋይናንስ ሪፖርት', 'All-Pages Finance Report')}</span>
                 </button>
               )}
@@ -2661,9 +2668,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('send_to_authority')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('ለጠቅላላ ጉባኤ ሪፖርት አቅርብ', 'Report to General Assembly')}</span>
                 </button>
               )}
@@ -2709,106 +2716,105 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
 
       {unitId === 'elders_council' && (
         <section ref={eldersCharterRef} className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wide">
+          <div className="space-y-2.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wide whitespace-nowrap truncate">
                 {t('የአመራር መዋቅር እና ቋሚ የስብሰባ መርሃግብር', 'Council Charter & Standing Meeting Schedule')}
               </div>
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5 sm:whitespace-nowrap truncate">
                 {t(
                   'የሽማግሌዎች ጉባኤ / ስራ አስፈጻሚዎች (12 አባላት · 11 ወንድ እና 1 ሴት)',
                   'Elders Council / Executive Committee (12 Members · 11 Male & 1 Female)'
                 )}
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {activeSubTab !== 'elders_charter' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('elders_charter')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white text-xs font-extrabold transition cursor-pointer print:hidden"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>
-                    {t(
-                      'ተጠሪነት፣ ኃላፊነት እና 24ቱ ተግባራት (23.1)',
-                      'Accountability & 24 Mandates (23.1)'
-                    )}
-                  </span>
-                </button>
-              )}
-              {activeSubTab !== 'guidelines_folder' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('guidelines_folder')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer print:hidden"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  <span>
-                    {t(
-                      'ሙሉ መተዳደሪያ ደንብ (የሁሉም)',
-                      'Full Constitution (All)'
-                    )}
-                  </span>
-                </button>
-              )}
-              {activeSubTab !== 'executive_reports' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('executive_reports')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold transition cursor-pointer print:hidden"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>
-                    {t(
-                      'የሁሉም ገጽ የተጠቃለለ ሪፖርት (Excel / PDF / Word / PPT)',
-                      'Executive All-Pages Report (Excel / PDF / Word / PPT)'
-                    )}
-                  </span>
-                </button>
-              )}
-              {activeSubTab !== 'members' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab('members')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold transition cursor-pointer print:hidden"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>
-                    {t(
-                      `የ${ws.members.length}ቱን አባላት ዝርዝር ክፈት`,
-                      `Open ${ws.members.length} Council Members`
-                    )}
-                  </span>
-                </button>
-              )}
-              {ws.members.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const seeded = createDefaultEldersCouncilWorkspaceData();
-                    onUpdateDepartmentData('elders_council', (prev) => ({
-                      ...prev,
-                      members: seeded.members,
-                      leaders: (prev.leaders?.length || 0) > 0 ? prev.leaders : seeded.leaders,
-                      eldersDefaultSeeded: true
-                    }));
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white text-xs font-bold transition cursor-pointer print:hidden"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>{t('ነባሪ 12 አባላትን ጫን', 'Load Default 12 Members')}</span>
-                </button>
-              )}
-              <ExportPhotoButton
-                targetRef={eldersCharterRef}
-                fileName={`የሽማግሌዎች_ጉባኤ_መዋቅር_${currentYear}`}
-                labelAm="በፎቶ (PNG)"
-                labelEn="Photo (PNG)"
-                variant="secondary"
-                compact
-              />
-            </div>
+            {(() => {
+              const eldersPrimary: ActionMenuItem[] = [
+                ...(activeSubTab !== 'elders_charter'
+                  ? [
+                      {
+                        id: 'elders_charter',
+                        label: t('ተጠሪነት እና 24ቱ ተግባራት (23.1)', 'Mandates & Charter (23.1)'),
+                        icon: ShieldCheck,
+                        onClick: () => setActiveSubTab('elders_charter'),
+                        buttonClass: 'bg-amber-700 hover:bg-amber-600 text-white font-extrabold'
+                      }
+                    ]
+                  : []),
+                ...(activeSubTab !== 'guidelines_folder'
+                  ? [
+                      {
+                        id: 'guidelines_folder',
+                        label: t('ሙሉ መተዳደሪያ ደንብ', 'Full Constitution'),
+                        icon: FolderOpen,
+                        onClick: () => setActiveSubTab('guidelines_folder'),
+                        buttonClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold'
+                      }
+                    ]
+                  : []),
+                ...(activeSubTab !== 'executive_reports'
+                  ? [
+                      {
+                        id: 'executive_reports',
+                        label: t('የሁሉም ገጽ ሪፖርት', 'All-Pages Report'),
+                        icon: FileSpreadsheet,
+                        onClick: () => setActiveSubTab('executive_reports'),
+                        buttonClass: 'bg-slate-900 hover:bg-slate-800 text-amber-300 font-extrabold'
+                      }
+                    ]
+                  : [])
+              ];
+              const eldersMore: ActionMenuItem[] = [
+                ...(activeSubTab !== 'members'
+                  ? [
+                      {
+                        id: 'members',
+                        label: t(`የ${ws.members.length}ቱን አባላት ዝርዝር ክፈት`, `Open ${ws.members.length} Council Members`),
+                        icon: Users,
+                        onClick: () => setActiveSubTab('members')
+                      }
+                    ]
+                  : []),
+                ...(ws.members.length === 0
+                  ? [
+                      {
+                        id: 'seed_elders',
+                        label: t('ነባሪ 12 አባላትን ጫን', 'Load Default 12 Members'),
+                        icon: UserPlus,
+                        onClick: () => {
+                          const seeded = createDefaultEldersCouncilWorkspaceData();
+                          onUpdateDepartmentData('elders_council', (prev) => ({
+                            ...prev,
+                            members: seeded.members,
+                            leaders: (prev.leaders?.length || 0) > 0 ? prev.leaders : seeded.leaders,
+                            eldersDefaultSeeded: true
+                          }));
+                        }
+                      }
+                    ]
+                  : [])
+              ];
+
+              return (
+                <ActionMenuBar
+                  primaryItems={eldersPrimary}
+                  menuItems={eldersMore}
+                  menuLabelAm="ተጨማሪ"
+                  menuLabelEn="More"
+                  menuButtonClass="bg-blue-900 hover:bg-blue-800 text-white border border-blue-900"
+                  trailingNode={
+                    <ExportPhotoButton
+                      targetRef={eldersCharterRef}
+                      fileName={`የሽማግሌዎች_ጉባኤ_መዋቅር_${currentYear}`}
+                      labelAm="በፎቶ (PNG)"
+                      labelEn="Photo (PNG)"
+                      variant="secondary"
+                      compact
+                    />
+                  }
+                />
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">

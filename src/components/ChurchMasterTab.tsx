@@ -51,6 +51,7 @@ import {
 import { DEFAULT_CHAPELS } from '../constants/initialData';
 import { NameCrossReferenceModal } from './NameCrossReferenceModal';
 import { AnnualAgeIncrementModal } from './AnnualAgeIncrementModal';
+import { ActionMenuBar, ActionMenuItem } from './CompactMenuTabBar';
 import { BulkAgeIncrementOptions, BulkAgeIncrementStats } from '../utils/ageUpdater';
 import {
   matchesAmharicSearch,
@@ -1394,144 +1395,149 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner Header */}
-      <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-6 shadow-xl border border-blue-900/50">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="bg-amber-400 text-slate-950 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
-                <Database className="w-3.5 h-3.5" />
-                <span>{officialLoggedInChapel ? `${officialLoggedInChapel} ቋት` : 'አጠቃላይ የመረጃ ቋት'}</span>
-              </span>
-              <span className="bg-blue-800/80 text-blue-200 text-xs font-bold px-2.5 py-0.5 rounded-full">
+      <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-5 sm:p-6 shadow-xl border border-blue-900/50 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-300 whitespace-nowrap overflow-x-auto">
+              <Database className="w-3.5 h-3.5 shrink-0" />
+              <span>{officialLoggedInChapel ? `${officialLoggedInChapel} ቋት` : 'አጠቃላይ የመረጃ ቋት'}</span>
+              <span className="text-blue-400">·</span>
+              <span className="text-blue-200 tabular-nums">
                 {effectiveMembers.length.toLocaleString('am-ET')} አባላት
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+            <h2
+              title={
+                officialLoggedInChapel
+                  ? `${officialLoggedInChapel} - የቻፕል አባላትና ቤተሰብ መረጃ ቋት`
+                  : 'የብርብር ከተማ ቃለ ሕይወት ቤተክርስቲያን - አጠቃላይ የመረጃ ቋት'
+              }
+              className="text-lg sm:text-2xl font-extrabold text-white tracking-tight sm:whitespace-nowrap truncate"
+            >
               {officialLoggedInChapel
                 ? `${officialLoggedInChapel} - የቻፕል አባላትና ቤተሰብ መረጃ ቋት`
                 : 'የብርብር ከተማ ቃለ ሕይወት ቤተክርስቲያን - አጠቃላይ የመረጃ ቋት'}
             </h2>
-            <p className="text-xs sm:text-sm text-blue-200/90 mt-1 max-w-2xl">
+            <p className="text-xs sm:text-sm text-blue-200/90 truncate">
               {officialLoggedInChapel
                 ? `የ${officialLoggedInChapel} ብቻ ሙሉ የቤተሰብና የአባላት መረጃ መዝገብ። ሌሎች ቻፕሎች አይታዩም፤ የራስዎን ቻፕል መረጃ ብቻ ማስገባት፣ ማስተካከልና ማስተዳደር ይችላሉ።`
-                : 'የ10ሩም ቻፕሎች ሙሉ የቤተሰብ መረጃ መዝገብ። እስከ 6,000+ በላይ የሚሆኑ አባላትን መረጃ ከ10ሩም ቻፕል ኤክሴል ሺቶች በአንድ ጊዜ ያነባል (በእንግሊዝኛና በአማርኛ የተጻፉ የቻፕል ስሞች በሙሉ ወደ 10ሩ ኦፊሴላዊ ቻፕሎች ብቻ ይመደባሉ)።'}
+                : 'የ10ሩም ቻፕሎች ሙሉ የቤተሰብ መረጃ መዝገብ። እስከ 6,000+ አባላትን ከኤክሴል በአንድ ጊዜ ያነባል።'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!officialLoggedInChapel && (
-              <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-1.5 text-[11px]">
-                <span className="text-slate-300 font-semibold">የኤክሴል መነሻ፦</span>
-                <select
-                  value={excelBaselineYear}
-                  onChange={(e) => setExcelBaselineYear(Number(e.target.value))}
-                  className="bg-transparent text-amber-300 font-black focus:outline-none cursor-pointer"
-                  title="የኤክሴል መረጃው የተዘጋጀበት ዓ/ም"
-                >
-                  <option value={2017} className="text-slate-900">2017 ዓ/ም</option>
-                  <option value={2018} className="text-slate-900">2018 ዓ/ም</option>
-                  <option value={2019} className="text-slate-900">2019 ዓ/ም</option>
-                </select>
-              </div>
-            )}
+          {!officialLoggedInChapel && (
+            <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-1.5 text-[11px] shrink-0 self-start lg:self-center">
+              <span className="text-slate-300 font-semibold whitespace-nowrap">የኤክሴል መነሻ፦</span>
+              <select
+                value={excelBaselineYear}
+                onChange={(e) => setExcelBaselineYear(Number(e.target.value))}
+                className="bg-transparent text-amber-300 font-black focus:outline-none cursor-pointer"
+                title="የኤክሴል መረጃው የተዘጋጀበት ዓ/ም"
+              >
+                <option value={2017} className="text-slate-900">2017 ዓ/ም</option>
+                <option value={2018} className="text-slate-900">2018 ዓ/ም</option>
+                <option value={2019} className="text-slate-900">2019 ዓ/ም</option>
+              </select>
+            </div>
+          )}
+        </div>
 
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept=".xlsx, .xls"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer border border-emerald-400/40"
-              title={
-                officialLoggedInChapel
+        <input
+          type="file"
+          ref={fileInputRef}
+          accept=".xlsx, .xls"
+          onChange={handleFileUpload}
+          className="hidden"
+        />
+
+        <div className="pt-3 border-t border-white/10">
+          {(() => {
+            const primaryItems: ActionMenuItem[] = [
+              {
+                id: 'add-member',
+                label: 'አዲስ አባል መዝግብ',
+                icon: UserPlus,
+                onClick: handleOpenAddModal,
+                buttonClass: 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm'
+              },
+              {
+                id: 'add-by-code',
+                label: 'በኮድ የቤተሰብ አባል ጨምር',
+                icon: KeyRound,
+                onClick: () => handleOpenAddByCodeModal(),
+                buttonClass: 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black border border-cyan-300',
+                title: 'በነባር አባል/ቤተሰብ ኮድ ገብቶ አዲስ የቤተሰብ አባል መጨመሪያ'
+              },
+              {
+                id: 'upload-excel',
+                label: officialLoggedInChapel
+                  ? `ኤክሴል ጫን (${officialLoggedInChapel})`
+                  : 'ኤክሴል ጫን (10 ቻፕል)',
+                icon: Upload,
+                onClick: () => fileInputRef.current?.click(),
+                buttonClass: 'bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold border border-emerald-400/40',
+                title: officialLoggedInChapel
                   ? `የ${officialLoggedInChapel}ን ኤክሴል ፋይል ጫን`
                   : 'የ10ሩንም ቻፕል ሺቶች የያዘ ኤክሴል ፋይል ጫን (5,300+ አባላት)'
+              },
+              {
+                id: 'export-excel',
+                label: 'ኤክሴል አውርድ',
+                icon: Download,
+                onClick: handleExportExcel,
+                buttonClass: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
               }
-            >
-              <Upload className="w-4 h-4 text-emerald-200" />
-              <span>
-                {officialLoggedInChapel
-                  ? `📥 ኤክሴል ጫን (${officialLoggedInChapel})`
-                  : '📥 ኤክሴል ጫን (የ10ሩንም ቻፕል ሺቶች)'}
-              </span>
-            </button>
+            ];
 
-            {currentUserRole === 'admin' && onBulkIncrementAges && !officialLoggedInChapel && (
-              <button
-                type="button"
-                onClick={() => setIsAgeModalOpen(true)}
-                className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer border border-amber-200"
-                title="የ2017 ዓ/ም የአባላት መረጃ ላይ በየዓመቱ ዕድሜን በአንዴ መጨመሪያ"
-              >
-                <Calendar className="w-4 h-4 text-slate-900" />
-                <span>📅 ዓመታዊ ዕድሜ ጨምር ({ageReferenceYear} ዓ/ም)</span>
-              </button>
-            )}
+            const menuItems: ActionMenuItem[] = [
+              ...(currentUserRole === 'admin' && onBulkIncrementAges && !officialLoggedInChapel
+                ? [
+                    {
+                      id: 'age-increment',
+                      label: `ዓመታዊ ዕድሜ ጨምር (${ageReferenceYear} ዓ/ም)`,
+                      icon: Calendar,
+                      onClick: () => setIsAgeModalOpen(true),
+                      title: 'የ2017 ዓ/ም የአባላት መረጃ ላይ በየዓመቱ ዕድሜን በአንዴ መጨመሪያ'
+                    }
+                  ]
+                : []),
+              {
+                id: 'extract-children',
+                label: 'ከ0-14 ልጆችን ለይተህ ወደ ቋት አስገባ',
+                icon: Sparkles,
+                onClick: handleExtractChildren,
+                title: 'ከ0-14 ዕድሜ ልጆችን ለይተህ ወደ የልጆች ቋትና ወደ ቻፕሎች ቋት አስገባ'
+              },
+              {
+                id: 'name-compare',
+                label: 'በስም አስተያይ (ማመሳሰያ)',
+                icon: GraduationCap,
+                onClick: () => setIsNameCompareModalOpen(true),
+                title: 'ከሰንበት ትምህርት ቤት ጋር በስም (ዕድሜው ባይገናኝም) አስተያይና አመሳክር'
+              },
+              ...(onOpenTransliterator
+                ? [
+                    {
+                      id: 'transliterate',
+                      label: 'ስም ወደ EN ቀይር',
+                      icon: Languages,
+                      onClick: onOpenTransliterator,
+                      title: 'ስሞችን ያለ ትርጉም በቀጥታ ወደ እንግሊዝኛ ፊደል መቀየሪያ'
+                    }
+                  ]
+                : [])
+            ];
 
-            <button
-              type="button"
-              onClick={handleExtractChildren}
-              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer border border-amber-300"
-              title="ከ0-14 ዕድሜ ልጆችን ለይተህ ወደ የልጆች ቋትና ወደ ቻፕሎች ቋት አስገባ"
-            >
-              <Sparkles className="w-4 h-4 text-slate-900" />
-              <span>⚡ ከ0-14 ልጆችን ለይተህ ወደ ቋት አስገባ</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsNameCompareModalOpen(true)}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer border border-indigo-400/40"
-              title="ከሰንበት ትምህርት ቤት ጋር በስም (ዕድሜው ባይገናኝም) አስተያይና አመሳክር"
-            >
-              <GraduationCap className="w-4 h-4 text-indigo-200" />
-              <span>⚖️ በስም አስተያይ (ማመሳሰያ)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenAddByCodeModal()}
-              className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-sm border border-cyan-300"
-              title="በነባር አባል/ቤተሰብ ኮድ ገብቶ አዲስ የቤተሰብ አባል መጨመሪያ"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>🔑 በኮድ የቤተሰብ አባል ጨምር</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenAddModal}
-              className="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-sm"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>አዲስ አባል መዝግብ</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 transition flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>ኤክሴል አውርድ</span>
-            </button>
-
-            {onOpenTransliterator && (
-              <button
-                type="button"
-                onClick={onOpenTransliterator}
-                className="bg-cyan-700 hover:bg-cyan-600 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl border border-cyan-500/60 transition flex items-center gap-1.5 cursor-pointer shadow-sm"
-                title="ስሞችን ያለ ትርጉም በቀጥታ ወደ እንግሊዝኛ ፊደል መቀየሪያ"
-              >
-                <Languages className="w-4 h-4 text-amber-300" />
-                <span>ስም ወደ EN ቀይር</span>
-              </button>
-            )}
-          </div>
+            return (
+              <ActionMenuBar
+                primaryItems={primaryItems}
+                menuItems={menuItems}
+                menuLabelAm="ተጨማሪ መሳሪያዎች"
+                menuLabelEn="More Tools"
+                menuButtonClass="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black border border-amber-200"
+              />
+            );
+          })()}
         </div>
 
         {extractedSuccessMsg && (

@@ -1,5 +1,16 @@
-import React from 'react';
-import { LogOut, Database, Shield, User, Menu, Globe, Bell, Mail, Send } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  LogOut,
+  Database,
+  Shield,
+  User,
+  Menu,
+  Globe,
+  Bell,
+  Mail,
+  Send,
+  ChevronDown
+} from 'lucide-react';
 import { OrgUnitId, Role } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { DualLiveClock } from './DualDate';
@@ -33,73 +44,134 @@ export const Header: React.FC<HeaderProps> = ({
   announcementsCount = 0
 }) => {
   const { lang, setLang, t, unitName, chapelLabel } = useLanguage();
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [moreMenuOpen]);
 
   const getRoleLabel = () => {
     if (currentUserRole === 'admin') return t('ዋና አዲሚን (Super Admin)', 'Super Admin');
     if (currentUserRole === 'children_coordinator') {
-      return t('የልጆች አገልግሎት አስተባባሪ', 'Children Ministry Coordinator');
+      return t('የልጆች አገልግሎት አስተባባሪ', 'Children Coordinator');
     }
     if (currentUserRole === 'youth_coordinator') {
-      return t('የወጣቶች አገልግሎት አስተባባሪ', 'Youth Ministry Coordinator');
+      return t('የወጣቶች አገልግሎት አስተባባሪ', 'Youth Coordinator');
     }
     if (currentUserRole === 'leader') {
       if (loggedInChapel) return chapelLabel(loggedInChapel);
       if (loggedInUnit) return unitName(loggedInUnit);
-      return t('የቤተክርስቲያን መሪ (Leader)', 'Church Leader');
+      return t('የቤተክርስቲያን መሪ', 'Church Leader');
     }
     if (currentUserRole === 'teacher') {
       return t(
         `የልጆች አገልግሎት › መምህር ${loggedInTeacherName || ''}`,
-        `Children Ministry › Teacher ${loggedInTeacherName || ''}`
+        `Children › Teacher ${loggedInTeacherName || ''}`
       );
     }
     return t('ያልገቡ', 'Signed Out');
   };
 
   return (
-    <header className="bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white print:hidden border-b-2 border-amber-400/50 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 text-center sm:text-left">
+    <header className="relative z-30 bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white print:hidden border-b-2 border-amber-400/60 shadow-sm">
+      {/* Tier 1: Primary Church Identity & Account Exit (Locked single-line title so text scaling never drops it downward) */}
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-3">
+        <div className="flex items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             {onToggleSidebar && (
               <button
                 type="button"
                 onClick={onToggleSidebar}
-                className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 border border-white/20 cursor-pointer"
+                className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 border border-white/20 cursor-pointer shrink-0"
                 aria-label={t('መዋቅር ማውጫ ክፈት', 'Open navigation menu')}
               >
                 <Menu className="w-5 h-5" />
               </button>
             )}
-            <ChurchLogoBadge className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl" />
-            <div>
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+            <ChurchLogoBadge className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl shrink-0 ring-1 ring-amber-400/40" />
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[clamp(15px,2vw,22px)] font-extrabold tracking-tight text-white leading-tight sm:whitespace-nowrap truncate">
                 {t(
                   'የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን',
                   'Birbir Town Kale Heywet Church'
                 )}
               </h1>
-              <p className="text-slate-300 text-xs font-medium mt-0.5">
+              <p className="text-slate-300 text-[11px] font-medium mt-0.5 truncate">
                 {t(
                   'የአጥቢያ ቤተ ክርስቲያን መዋቅር እና የተቀናጀ የአገልግሎት መረጃ ሥርዓት',
-                  'Local Church Organizational Structure & Integrated Ministry Information System'
+                  'Local Church Structure & Integrated Ministry Information System'
                 )}
               </p>
             </div>
           </div>
 
-          {/* Language, More Hub, Status & Sync Badge */}
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-center">
-            {/* Bilingual Language Switcher */}
+          <div className="flex items-center gap-2 shrink-0">
+            {currentUserRole && (
+              <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-900/65 border border-blue-700/60 text-slate-100 text-xs font-bold whitespace-nowrap max-w-[260px]">
+                {currentUserRole === 'admin' ||
+                currentUserRole === 'children_coordinator' ||
+                currentUserRole === 'youth_coordinator' ? (
+                  <Shield className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                ) : (
+                  <User className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                )}
+                <span className="truncate">{getRoleLabel()}</span>
+              </div>
+            )}
+
+            {currentUserRole && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex items-center gap-1.5 bg-rose-600/90 hover:bg-rose-500 text-white text-xs px-3 py-2 rounded-xl font-bold transition shadow cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('ውጣ', 'Sign Out')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Tier 2: Single-Row Utility, Clock & Menu Controls */}
+      <div className="bg-slate-950/55 border-t border-white/10">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {currentUserRole && (
+              <div className="flex md:hidden items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-900/65 border border-blue-700/60 text-slate-100 text-[11px] font-bold whitespace-nowrap max-w-[190px]">
+                <User className="w-3 h-3 text-cyan-400 shrink-0" />
+                <span className="truncate">{getRoleLabel()}</span>
+              </div>
+            )}
+            <DualLiveClock variant="header" className="shrink-0" />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end">
+            {/* Language Switcher */}
             <div
-              className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-xl p-0.5"
+              className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-xl p-0.5 shrink-0"
               title={t('ቋንቋ ቀይር (አማርኛ / English)', 'Switch language (Amharic / English)')}
             >
-              <Globe className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5" />
+              <Globe className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5 shrink-0" />
               <button
                 type="button"
                 onClick={() => setLang('am')}
-                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                   lang === 'am' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:bg-white/10'
                 }`}
               >
@@ -108,7 +180,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                   lang === 'en' ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:bg-white/10'
                 }`}
               >
@@ -120,43 +192,71 @@ export const Header: React.FC<HeaderProps> = ({
 
             <PWAInstallButton variant="header" />
 
+            {/* Grouped More Menu (Announcements, Email, Telegram Bot) */}
             {onOpenMoreHub && (
-              <div className="flex items-center gap-1 bg-slate-800/90 border border-amber-400/35 rounded-xl p-0.5">
+              <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
                   type="button"
-                  onClick={() => onOpenMoreHub('feed')}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer"
-                  title={t(
-                    'ሞር / ተጨማሪ፦ ማስታወቂያዎች፣ የገጹ እንቅስቃሴ መከታተያ፣ ኢሜይል እና ቴሌግራም ቦት',
-                    'More: Announcements, Live Tracker, Email & Telegram Bot'
-                  )}
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  aria-expanded={moreMenuOpen}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer whitespace-nowrap"
                 >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span>{t('ሞር / ተጨማሪ', 'More')}</span>
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('ሞር / መገናኛ', 'More Menu')}</span>
                   {announcementsCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded bg-slate-950/15 text-[10px] font-black tabular-nums">
                       {announcementsCount}
                     </span>
                   )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? 'rotate-180' : ''}`}
+                  />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenMoreHub('email')}
-                  className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-slate-200 hover:bg-white/10 text-[11px] font-bold transition cursor-pointer"
-                  title={t('ኢሜይል ማስገቢያ', 'Subscribe with Email')}
-                >
-                  <Mail className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>{t('ኢሜይል', 'Email')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenMoreHub('telegram')}
-                  className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-slate-200 hover:bg-white/10 text-[11px] font-bold transition cursor-pointer"
-                  title={t('የቴሌግራም ቦት', 'Telegram Bot')}
-                >
-                  <Send className="w-3.5 h-3.5 text-sky-300" />
-                  <span>{t('ቴሌግራም', 'Telegram')}</span>
-                </button>
+
+                {moreMenuOpen && (
+                  <div className="absolute right-0 top-full mt-2 z-50 w-60 bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-xl p-1.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenMoreHub('feed');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 whitespace-nowrap">
+                        <Bell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>{t('ማስታወቂያዎች እና መከታተያ', 'Announcements & Feed')}</span>
+                      </span>
+                      {announcementsCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-black tabular-nums">
+                          {announcementsCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenMoreHub('email');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-emerald-50 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span>{t('ኢሜይል ማስገቢያ', 'Email Subscription')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onOpenMoreHub('telegram');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-sky-50 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    >
+                      <Send className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                      <span>{t('የቴሌግራም ቦት', 'Telegram Bot')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -164,8 +264,8 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenSyncModal}
               disabled={!onOpenSyncModal}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold backdrop-blur-md transition-all shadow-sm ${
-                onOpenSyncModal ? 'hover:scale-105 cursor-pointer' : 'cursor-default opacity-90'
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold backdrop-blur-md transition-all whitespace-nowrap shrink-0 ${
+                onOpenSyncModal ? 'hover:bg-white/10 cursor-pointer' : 'cursor-default opacity-90'
               } ${
                 syncStatus === 'connected'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -179,13 +279,13 @@ export const Header: React.FC<HeaderProps> = ({
                   : t('የAppwrite ዳታቤዝ ግንኙነት ሁኔታ', 'Appwrite database connection status')
               }
             >
-              <Database className="w-3.5 h-3.5" />
+              <Database className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {syncStatus === 'connected'
-                  ? t('ኦንላይን ዳታቤዝ ተገናኝቷል', 'Online Database Connected')
+                  ? t('ዳታቤዝ ተገናኝቷል', 'DB Connected')
                   : syncStatus === 'saving'
                   ? t('በመመዝገብ ላይ...', 'Saving...')
-                  : t('ከመስመር ውጭ (የተቀመጠ)', 'Offline (Saved Locally)')}
+                  : t('ከመስመር ውጭ', 'Offline')}
               </span>
             </button>
 
@@ -193,50 +293,13 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenSyncModal}
-                className="bg-blue-800/80 hover:bg-blue-700 text-amber-300 border border-blue-700/60 text-xs px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 shadow cursor-pointer"
+                className="bg-blue-800/85 hover:bg-blue-700 text-amber-300 border border-blue-700/60 text-xs px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 shadow cursor-pointer whitespace-nowrap shrink-0"
                 title={t('የJSON ማስገቢያ፣ ባክአፕ ማውረጃና የAppwrite ማስተካከያ', 'JSON Import, Backup Export & Appwrite Config')}
               >
-                <span>{t('ዳታቤዝ & JSON', 'Database & JSON')}</span>
+                <span>{t('ዳታቤዝ & JSON', 'DB & JSON')}</span>
               </button>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Sub-bar with active user account control */}
-      <div className="bg-indigo-950/90 backdrop-blur border-t border-indigo-800/60 px-4 py-2.5 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 font-semibold">
-            {currentUserRole ? (
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-900/60 border border-blue-700/60 text-slate-200 text-xs font-medium">
-                {currentUserRole === 'admin' ||
-                currentUserRole === 'children_coordinator' ||
-                currentUserRole === 'youth_coordinator' ? (
-                  <Shield className="w-3.5 h-3.5 text-amber-400" />
-                ) : (
-                  <User className="w-3.5 h-3.5 text-cyan-400" />
-                )}
-                <span>{getRoleLabel()}</span>
-              </div>
-            ) : (
-              <span className="text-xs text-slate-400 italic">
-                {t('እባክዎ መግቢያዎን ይምረጡ', 'Please select your portal login')}
-              </span>
-            )}
-
-            <DualLiveClock variant="header" />
-          </div>
-
-          {currentUserRole && (
-            <button
-              type="button"
-              onClick={onLogout}
-              className="flex items-center gap-1 bg-rose-600/90 hover:bg-rose-500 text-white text-xs px-3 py-1.5 rounded-md font-semibold transition shadow cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              {t('ውጣ', 'Sign Out')}
-            </button>
-          )}
         </div>
       </div>
     </header>
