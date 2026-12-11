@@ -67,6 +67,8 @@ export const SECTOR_AGREEMENT_FORM_TITLE =
   'ወንጌላዊ እና መጋቢ በተመደቡባቸው ዘርፎች የተደረገ የውጤት ግብ ስምምነት እና የዕቅድ አፈጻጸም ሪፖርት';
 
 const UNIT_HR_KEYWORDS: Record<OrgUnitId, string[]> = {
+  general_assembly: ['ጠቅላላ ጉባኤ', 'general assembly'],
+  auditor: ['ኦዲተር', 'ኦዲት', 'auditor', 'audit'],
   elders_council: ['ሽማግሌ', 'ሰብሳቢ', 'ስራ አስፈጻሚ', 'elders'],
   office: ['ጽ/ቤት', 'ጸሐፊ', 'office'],
   spiritual_council: ['መንፈሳዊ ዘርፍ', 'መንፈሳዊ ትምህርቶች', 'መንፈሳዊ', 'ዋና መጋቢ', 'ጸሎት', 'spiritual'],

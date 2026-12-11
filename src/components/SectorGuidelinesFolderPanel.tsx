@@ -235,7 +235,14 @@ export const SectorGuidelinesFolderPanel: React.FC<SectorGuidelinesFolderPanelPr
       }
     ];
 
-    const folder1Ids: OrgUnitId[] = ['office', 'holistic_community', 'development', 'admin_finance'];
+    const folder1Ids: OrgUnitId[] = [
+      'general_assembly',
+      'auditor',
+      'office',
+      'holistic_community',
+      'development',
+      'admin_finance'
+    ];
     folder1Ids.forEach((uid) => {
       const doc = buildCharterDoc(uid, 'governance_admin');
       if (doc) list.push(doc);

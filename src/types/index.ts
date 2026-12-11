@@ -190,6 +190,8 @@ export interface ChurchMember {
 }
 
 export type OrgUnitId =
+  | 'general_assembly'
+  | 'auditor'
   | 'elders_council'
   | 'office'
   | 'holistic_community'
@@ -972,7 +974,7 @@ export interface MinistrySubmission {
   senderUnitName: string;
   senderChapel?: string;
   senderPersonName?: string;
-  targetAuthority?: 'spiritual_council' | 'elders_council' | 'vice_chair';
+  targetAuthority?: 'spiritual_council' | 'elders_council' | 'vice_chair' | 'general_assembly';
   budgetAmount?: number;
   attachedPlans?: AnnualPlanItem[];
   attachmentName?: string;

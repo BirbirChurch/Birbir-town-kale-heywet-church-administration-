@@ -446,6 +446,96 @@ export const PAGE_USER_GUIDES: Record<string, PageUserGuide> = {
   },
 
   // ==================== GOVERNANCE, OFFICE & FINANCE ====================
+  general_assembly: {
+    id: 'general_assembly',
+    category: 'governance_office',
+    titleAm: 'ጠቅላላ ጉባኤ (የአባላት ጠቅላላ ጉባኤ — አንቀጽ 20–21)',
+    titleEn: 'General Assembly (Supreme Authority — Art. 20–21)',
+    whoUsesAm: 'የጠቅላላ ጉባኤ መሪዎች/ሰብሳቢ፣ አባላት እና ዋና አዲሚን',
+    whoUsesEn: 'General Assembly Presiding Officers, Members & Super Admin',
+    summaryAm:
+      'የአጥቢያ ቤተ ክርስቲያን የበላይ ከፍተኛ ሥልጣን አካል፤ በየ6 ወሩ በ15 ቀን ቅድመ ጥሪና ከ50%+1 ምልዓተ ጉባኤ በመሰብሰብ ዓመታዊ ዕቅድና በጀት፣ የሽማግሌዎችና የኦዲተር ሪፖርት፣ ምርጫ እና የመጨረሻ ውሳኔዎችን የሚያጸድቅ ገጽ ነው።',
+    summaryEn:
+      'Supreme governing body of the local church (Art. 20–21). Meets every 6 months with 15-day notice and >50% quorum to approve annual plans & budgets, review Elders and Auditor reports, ratify elections, and render final decisions.',
+    stepsAm: [
+      'በ"ጠቅላላ ጉባኤ ስብሰባ (20–21)" ትር ውስጥ የ15 ቀን ቅድመ ጥሪን፣ ከ50%+1 ምልዓተ ጉባኤን፣ አጀንዳዎችን እና የድምፅ ውሳኔዎችን ያከናውኑ።',
+      'በ"የቀረቡ ሰነዶች እና ውሳኔ" ትር ከሽማግሌዎች ጉባኤ ለጠቅላላ ጉባኤ ውሳኔ የተላኩ ዕቅዶችንና ሪፖርቶችን መርምረው ያጸድቁ።',
+      'በ"የሁሉም ገጽ የተጠቃለለ ሪፖርት" ትር የመላ ቤተክርስቲያኒቱን አፈጻጸምና በጀት በExcel፣ PDF፣ Word ወይም PPT ይመልከቱ።',
+      'በ"ደንብና ሥልጣን (አንቀጽ 20–21)" እና "የስሩ ክፍሎች (19)" ትሮች ስር የሚገኙትን ኦዲተር እና የሽማግሌዎች ጉባኤን መዋቅር ይከታተሉ።'
+    ],
+    stepsEn: [
+      'Run the 15-day notice, >50% quorum, agenda verification, and Assembly vote under Governance Execution (Art. 20–21).',
+      'Review plans, budgets, and reports endorsed by Elders Council for General Assembly ratification.',
+      'Open Executive Consolidated Report to inspect and export church-wide annual performance and finances.',
+      'Oversee the directly accountable Independent Auditor and Elders Council branches from the overview.'
+    ],
+    keyButtons: [
+      {
+        labelAm: 'ጠቅላላ ጉባኤ ስብሰባ (20–21)',
+        labelEn: 'Assembly Runner (Art. 20–21)',
+        descAm: 'የ15 ቀን ጥሪ፣ >50% ምልዓተ ጉባኤ፣ አጀንዳ እና ውሳኔ ማስመዝገቢያ',
+        descEn: 'Enforce 15-day notice, >50% quorum, and record official Assembly resolutions'
+      },
+      {
+        labelAm: 'የቀረቡ ሰነዶች (ለጠቅላላ ጉባኤ)',
+        labelEn: 'Endorsed Submissions',
+        descAm: 'ከሽማግሌዎች ጉባኤ ለጠቅላላ ጉባኤ የተላኩ ዕቅዶችንና ሪፖርቶችን ማጽደቅ',
+        descEn: 'Approve budgets, plans, and audit reports presented to the Assembly'
+      },
+      {
+        labelAm: 'የስሩ አካላት (ኦዲተርና ሽማግሌዎች)',
+        labelEn: 'Subordinate Oversight',
+        descAm: 'በቀጥታ ተጠሪ የሆኑትን ኦዲተር እና የሽማግሌዎች ጉባኤ መክፈት',
+        descEn: 'Navigate directly into Independent Auditor or Elders Council workspaces'
+      }
+    ],
+    navTarget: { kind: 'unit', unitId: 'general_assembly' }
+  },
+  auditor: {
+    id: 'auditor',
+    category: 'governance_office',
+    titleAm: 'ኦዲተር (ገለልተኛ የኦዲት ኮሚቴ — አንቀጽ 37)',
+    titleEn: 'Auditor (Independent Audit Committee — Art. 37)',
+    whoUsesAm: 'በጠቅላላ ጉባኤ የተመረጡ 2–3 ገለልተኛ ኦዲተሮች እና ዋና አዲሚን',
+    whoUsesEn: 'Elected Independent Auditors (2–3 Members) & Super Admin',
+    summaryAm:
+      'ከሽማግሌዎችና ከፋይናንስ ገለልተኛ ሆኖ በቀጥታ ለጠቅላላ ጉባኤ ተጠሪ የሆነ የኦዲት ገጽ፤ የገቢና ወጪ ሂሣብ ምርመራ፣ የንብረት ቆጠራ ማረጋገጫ፣ የሰኔ 30 መዝጊያ፣ የመሪዎች ርክክብ እና ለበላይ መዋቅሮች መዋጮን ይቆጣጠራል።',
+    summaryEn:
+      'Independent audit workspace directly accountable to General Assembly (Art. 37). Verifies all income/expenses, physical asset counts, June 30 fiscal closing, election handovers, and union remittances.',
+    stepsAm: [
+      'በ"የኦዲት መቆጣጠሪያና ሰኔ 30 መዝጊያ" ትር በሁሉም የፋይናንስ ክፍሎች የተመዘገቡ ገቢ/ወጪዎችን፣ ንብረቶችን እና የኅብረቱን % መዋጮ መርምረው ያረጋግጡ።',
+      'በ"የሁሉም ገጽ የተጠቃለለ ሪፖርት" ትር ለጠቅላላ ጉባኤ (37.1.4) እና ለቀጣይ መዋቅር (37.5) የሚቀርበውን የኦዲት ሪፖርት ያዘጋጁ።',
+      'በ"የኦዲተር ኮሚቴ (2–3)" ትር የኮሚቴ አባላትን ገለልተኛነት እና የ3 ዓመት የአገልግሎት ዘመን (37.3–37.4) ይመዝግቡ።',
+      'በ"ዕቅድ እና አፈጻጸም" ትር ዓመታዊ የሩብ ዓመት ኦዲትና ሰኔ 30 መዝጊያ ዕቅዶችን ይከታተሉ።'
+    ],
+    stepsEn: [
+      'Inspect all church finance ledgers, assets, union share remittances, and June 30 closing in Audit Control (Art. 37).',
+      'Export the church-wide consolidated financial & asset report for presentation to General Assembly and the higher union.',
+      'Maintain the 2–3 member independent auditor committee and 3-year term tracking under Leaders.',
+      'Track quarterly audit reviews, asset verification, and handover execution under Plans & Activities.'
+    ],
+    keyButtons: [
+      {
+        labelAm: 'የኦዲት መቆጣጠሪያና ሰኔ 30',
+        labelEn: 'Audit & Sene 30 Desk',
+        descAm: 'ገቢ/ወጪ ምርመራ (37.1.1)፣ ንብረት ቆጠራ (37.1.2)፣ ሰኔ 30 መዝጊያ (37.1.3) እና ኅብረት % (37.1.6)',
+        descEn: 'Verify receipts, asset inventory, June 30 fiscal close, and union percentage remittances'
+      },
+      {
+        labelAm: 'ደንብና ሥልጣን (አንቀጽ 37)',
+        labelEn: 'Auditor Charter (Art. 37)',
+        descAm: 'የኦዲተር ገለልተኛነት፣ የ3 ዓመት ዘመን እና ሙሉ የአንቀጽ 37 መመሪያ',
+        descEn: 'View Article 37 clauses, independence rules, and 3-year term mandates'
+      },
+      {
+        labelAm: 'የተጠቃለለ የፋይናንስ ሪፖርት',
+        labelEn: 'Consolidated Audit Export',
+        descAm: 'ለጠቅላላ ጉባኤ እና ለቀጣይ መዋቅር (37.5) የሚቀርብ ሪፖርት',
+        descEn: 'Generate unified financial & inventory audit pack for General Assembly'
+      }
+    ],
+    navTarget: { kind: 'unit', unitId: 'auditor' }
+  },
   elders_council: {
     id: 'elders_council',
     category: 'governance_office',
@@ -1213,6 +1303,8 @@ export const ORDERED_PAGE_GUIDE_IDS: string[] = [
   'pinManageTab',
   'communityHubTab',
   'securityMonitorTab',
+  'general_assembly',
+  'auditor',
   'elders_council',
   'office',
   'admin_finance',
@@ -1237,7 +1329,7 @@ export const GUIDE_CATEGORY_LABELS: Record<
   GuideCategory | 'all',
   { am: string; en: string }
 > = {
-  all: { am: 'ሁሉም ገጾች (25)', en: 'All Pages (25)' },
+  all: { am: 'ሁሉም ገጾች (27)', en: 'All Pages (27)' },
   overview: { am: 'ጠቅላላ መመሪያ', en: 'Overview' },
   admin_tools: { am: 'የአዲሚን መሳሪያዎች', en: 'Admin Tools' },
   governance_office: { am: 'አመራር፣ ጽ/ቤት እና ፋይናንስ', en: 'Governance, Office & Finance' },

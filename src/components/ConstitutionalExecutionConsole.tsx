@@ -133,7 +133,8 @@ export const ConstitutionalExecutionConsole: React.FC<ConstitutionalExecutionCon
 
   const defaultSection: GovernanceConsoleSection = useMemo(() => {
     if (initialSection) return initialSection;
-    if (unitId === 'admin_finance') return 'auditor_fiscal';
+    if (unitId === 'general_assembly') return 'assembly_council';
+    if (unitId === 'auditor' || unitId === 'admin_finance') return 'auditor_fiscal';
     if (unitId === 'office') return 'secretary_desk';
     if (unitId === 'spiritual_council') return 'pastoral_ordinances';
     return 'assembly_council';

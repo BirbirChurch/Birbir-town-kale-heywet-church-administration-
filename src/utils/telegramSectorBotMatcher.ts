@@ -22,6 +22,8 @@ export type TelegramSectorSection =
   | 'submissions';
 
 const UNIT_EN_ALIASES: Record<OrgUnitId, string[]> = {
+  general_assembly: ['general assembly', 'assembly', 'ጠቅላላ ጉባኤ', 'ጠቅላላ'],
+  auditor: ['auditor', 'audit', 'ኦዲተር', 'ኦዲት'],
   elders_council: ['elders', 'executive', 'ሽማግሌ', 'ስራ አስፈጻሚ', 'ሽማግሌዎች'],
   office: ['office', 'secretary', 'ጽህፈት', 'ጽ/ቤት', 'ቢሮ'],
   holistic_community: ['holistic', 'community', 'ሁለንተናዊ', 'ማህበረሰብ'],

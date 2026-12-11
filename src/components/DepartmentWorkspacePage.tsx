@@ -46,7 +46,8 @@ import {
   FolderOpen,
   KeyRound,
   LogIn,
-  Crown
+  Crown,
+  Landmark
 } from 'lucide-react';
 import {
   AnnualPlanItem,
@@ -461,8 +462,13 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
   const breadcrumb = useMemo(() => getOrgUnitBreadcrumb(unitId), [unitId]);
   const childUnits = useMemo(() => getOrgUnitChildren(unitId), [unitId]);
   const overviewUnits = useMemo(() => {
+    if (unitId === 'general_assembly') {
+      return CHURCH_ORG_UNITS.filter((u) => u.id !== 'general_assembly');
+    }
     if (unitId === 'elders_council') {
-      return CHURCH_ORG_UNITS.filter((u) => u.id !== 'elders_council');
+      return CHURCH_ORG_UNITS.filter(
+        (u) => u.id !== 'general_assembly' && u.id !== 'auditor' && u.id !== 'elders_council'
+      );
     }
     if (unitId === 'office') {
       return CHURCH_ORG_UNITS.filter(
@@ -551,6 +557,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
 
   const defaultTab: SubTabId = useMemo(() => {
     if (!unit) return 'members';
+    if (unitId === 'auditor') return 'auditor_control';
+    if (unitId === 'general_assembly') return 'overview';
     if (unitId === 'bible_school') return 'bible_students';
     if (unitId === 'love_compassion') return 'beneficiaries';
     if (unitId === 'evangelism') return 'evangelism_stats';
@@ -592,8 +600,21 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         { value: 'consolidated_plans', labelAm: 'የ10ሩም ቻፕሎች እና ዘርፎች ዕቅድ/ክንውን', labelEn: 'Plans Matrix' }
       );
     }
+    if (unitId === 'auditor') {
+      tabOptions.push({
+        value: 'auditor_control',
+        labelAm: 'የኦዲት መቆጣጠሪያና ሰኔ 30 መዝጊያ (አንቀጽ 37)',
+        labelEn: 'Audit Desk & Fiscal Close (Art. 37)'
+      });
+    }
     if (isUnderSpiritualCouncil(unitId)) {
       tabOptions.push({ value: 'send_to_spiritual', labelAm: 'ለመንፈሳዊ ዘርፍ መላኪያ', labelEn: 'Send to Spiritual' });
+    } else if (unitId === 'auditor') {
+      tabOptions.push({
+        value: 'send_to_authority',
+        labelAm: 'ለጠቅላላ ጉባኤ የኦዲት ሪፖርት ማቅረቢያ',
+        labelEn: 'Submit Audit Report to General Assembly'
+      });
     } else if (
       unitId === 'holistic_community' ||
       unitId === 'development' ||
@@ -640,28 +661,47 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
     if (unitId === 'evangelism' || unitId === 'spiritual_council' || unitId === 'admin_finance' || unitId === 'office') {
       tabOptions.push({ value: 'missionary_reports', labelAm: 'የሚሽነሪዎች ሪፖርት', labelEn: 'Missionaries Report' });
     }
-    if (unitId === 'elders_council' || unitId === 'office' || unitId === 'spiritual_council' || unitId === 'holistic_community') {
+    if (
+      unitId === 'general_assembly' ||
+      unitId === 'auditor' ||
+      unitId === 'elders_council' ||
+      unitId === 'office' ||
+      unitId === 'spiritual_council' ||
+      unitId === 'holistic_community'
+    ) {
       tabOptions.push({
         value: 'governance_exec',
         labelAm: 'የስልጣን እና የመመሪያ ማስፈጸሚያ (አንቀጽ 20–37)',
         labelEn: 'Governance Execution Console (20–37)'
       });
     }
-    if (unitId === 'elders_council') {
+    if (unitId === 'general_assembly' || unitId === 'elders_council') {
       tabOptions.push(
-        {
-          value: 'elders_charter',
-          labelAm: 'ተጠሪነት፣ ኃላፊነት እና ተግባራት (23.1)',
-          labelEn: 'Accountability & 24 Mandates (23.1)'
-        },
         {
           value: 'guidelines_folder',
           labelAm: 'የቤተክርስቲያን ሙሉ መተዳደሪያ ደንብ (የሁሉም)',
           labelEn: 'Full Church Constitution (All)'
         },
-        { value: 'executive_reports', labelAm: 'የሁሉም ገጽ የተጠቃለለ ሪፖርት (Excel/PDF/Word/PPT)', labelEn: 'Executive All-Pages Report (Excel/PDF/Word/PPT)' },
+        {
+          value: 'executive_reports',
+          labelAm: 'የሁሉም ገጽ የተጠቃለለ ሪፖርት (Excel/PDF/Word/PPT)',
+          labelEn: 'Executive All-Pages Report (Excel/PDF/Word/PPT)'
+        },
         { value: 'elders_submissions', labelAm: 'የዘርፎች ዕቅድ/ሪፖርት/ደብዳቤ', labelEn: 'All Submissions' }
       );
+    } else if (unitId === 'auditor') {
+      tabOptions.push({
+        value: 'executive_reports',
+        labelAm: 'የሁሉም ገጽ የተጠቃለለ የፋይናንስ/ንብረት ሪፖርት',
+        labelEn: 'Executive All-Pages Report (Excel/PDF/Word/PPT)'
+      });
+    }
+    if (unitId === 'elders_council') {
+      tabOptions.push({
+        value: 'elders_charter',
+        labelAm: 'ተጠሪነት፣ ኃላፊነት እና ተግባራት (23.1)',
+        labelEn: 'Accountability & 24 Mandates (23.1)'
+      });
     }
     if (unitId === 'bible_school') {
       tabOptions.push(
@@ -678,7 +718,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           labelAm: `የዘርፎች ግብ ስምምነት (${agreementEligibleUnitsCount}ቱ)`,
           labelEn: `Minister Sectors Agreements (${agreementEligibleUnitsCount})`
         },
-        { value: 'plan_dispatch', labelAm: 'ዕቅድ መላኪያ', labelEn: 'Plan Dispatcher' },
+        { value: 'plan_dispatch', labelAm: 'ዕቅድ መላኪያ', labelEn: 'Plan Dispatcher' }
+      );
+    }
+    if (
+      unitId === 'general_assembly' ||
+      unitId === 'spiritual_council' ||
+      unitId === 'admin_finance' ||
+      unitId === 'elders_council'
+    ) {
+      tabOptions.push(
         { value: 'official_letters', labelAm: 'የቤተክርስቲያን ደብዳቤዎች (PDF/Word)', labelEn: 'Official Church Letters' },
         { value: 'community_hub', labelAm: 'ኢሜይል እና ቴሌግራም ቦት', labelEn: 'Email & Telegram Bot' }
       );
@@ -936,7 +985,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
 
   const openGovernanceSection = (sec?: GovernanceConsoleSection) => {
     setConsoleInitialSection(sec);
-    if (unitId === 'admin_finance' && sec === 'auditor_fiscal') {
+    if ((unitId === 'admin_finance' || unitId === 'auditor') && sec === 'auditor_fiscal') {
       setActiveSubTab('auditor_control');
     } else {
       setActiveSubTab('governance_exec');
@@ -1724,8 +1773,10 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           {
             id: 'overview' as SubTabId,
             label:
-              unitId === 'elders_council'
-                ? t(`የሁሉም ዘርፎች ገጾች (${overviewUnits.length})`, `All Units (${overviewUnits.length})`)
+              unitId === 'general_assembly'
+                ? t(`በጠቅላላ ጉባኤ ስር ያሉ አካላት (${overviewUnits.length})`, `Subordinate Bodies (${overviewUnits.length})`)
+                : unitId === 'elders_council'
+                ? t(`በሽማግሌዎች ስር ያሉ ክፍሎች (${overviewUnits.length})`, `Managed Units (${overviewUnits.length})`)
                 : unitId === 'spiritual_council'
                 ? t(
                     `በመንፈሳዊ ዘርፍ ስር ያሉ ዘርፎች እና ዕቅድ/ክንውን (${overviewUnits.length})`,
@@ -1738,6 +1789,15 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                   )
                 : t('የመዋቅር ማጠቃለያ', 'Sub-Units Overview'),
             icon: BarChart3
+          }
+        ]
+      : []),
+    ...(unitId === 'auditor'
+      ? [
+          {
+            id: 'auditor_control' as SubTabId,
+            label: t('የኦዲት መቆጣጠሪያና ሰኔ 30 መዝጊያ (አንቀጽ 37)', 'Audit Desk & Fiscal Close (Art. 37)'),
+            icon: Scale
           }
         ]
       : []),
@@ -1804,6 +1864,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           {
             id: 'send_to_spiritual' as SubTabId,
             label: t(`ለመንፈሳዊ ዘርፍ መላኪያ (${unitSentCount})`, `Send to Spiritual (${unitSentCount})`),
+            icon: Send
+          }
+        ]
+      : unitId === 'auditor'
+      ? [
+          {
+            id: 'send_to_authority' as SubTabId,
+            label: t(`ለጠቅላላ ጉባኤ የኦዲት ሪፖርት አቅርብ (${unitSentCount})`, `Submit Report to Assembly (${unitSentCount})`),
             icon: Send
           }
         ]
@@ -1933,11 +2001,21 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           }
         ]
       : []),
-    ...(unitId === 'elders_council' || unitId === 'office' || unitId === 'spiritual_council' || unitId === 'holistic_community'
+    ...(unitId === 'general_assembly' ||
+    unitId === 'auditor' ||
+    unitId === 'elders_council' ||
+    unitId === 'office' ||
+    unitId === 'spiritual_council' ||
+    unitId === 'holistic_community'
       ? [
           {
             id: 'governance_exec' as SubTabId,
-            label: t('የስልጣን ማስፈጸሚያ (20–37)', 'Governance Execution (20–37)'),
+            label:
+              unitId === 'general_assembly'
+                ? t('የጠቅላላ ጉባኤ ስብሰባና ውሳኔ (20–21)', 'Assembly Meetings & Votes (20–21)')
+                : unitId === 'auditor'
+                ? t('የርክክብና የበላይ ውሳኔ ክትትል', 'Handover & Governance Console')
+                : t('የስልጣን ማስፈጸሚያ (20–37)', 'Governance Execution (20–37)'),
             icon: Gavel
           }
         ]
@@ -1948,7 +2026,11 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
             id: 'elders_charter' as SubTabId,
             label: t('ተጠሪነት፣ ኃላፊነት እና ተግባራት (23.1)', 'Mandates & Duties (23.1)'),
             icon: ShieldCheck
-          },
+          }
+        ]
+      : []),
+    ...(unitId === 'general_assembly' || unitId === 'elders_council'
+      ? [
           {
             id: 'guidelines_folder' as SubTabId,
             label: t('ሙሉ መተዳደሪያ ደንብ (የሁሉም)', 'Full Constitution (All)'),
@@ -1964,8 +2046,25 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           },
           {
             id: 'elders_submissions' as SubTabId,
-            label: t(`የዘርፎች ዕቅድ/ሪፖርት/ደብዳቤ (${submissions.length})`, `All Submissions (${submissions.length})`),
+            label:
+              unitId === 'general_assembly'
+                ? t(
+                    `ለጠቅላላ ጉባኤ የቀረቡ (${submissions.filter((s) => s.status === 'endorsed_for_assembly').length} / ${submissions.length})`,
+                    `Assembly Queue (${submissions.filter((s) => s.status === 'endorsed_for_assembly').length} / ${submissions.length})`
+                  )
+                : t(`የዘርፎች ዕቅድ/ሪፖርት/ደብዳቤ (${submissions.length})`, `All Submissions (${submissions.length})`),
             icon: Send
+          }
+        ]
+      : unitId === 'auditor'
+      ? [
+          {
+            id: 'executive_reports' as SubTabId,
+            label: t(
+              'የሁሉም ገጽ የተጠቃለለ የፋይናንስ ሪፖርት (Excel · PDF · Word · PPT)',
+              'Consolidated Audit Export (Excel · PDF · Word · PPT)'
+            ),
+            icon: FileSpreadsheet
           }
         ]
       : []),
@@ -1988,7 +2087,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               `Minister Sectors Agreements (${agreementEligibleUnitsCount})`
             ),
             icon: FileCheck2
-          },
+          }
+        ]
+      : []),
+    ...(unitId === 'general_assembly' ||
+    unitId === 'spiritual_council' ||
+    unitId === 'admin_finance' ||
+    unitId === 'elders_council'
+      ? [
           {
             id: 'official_letters' as SubTabId,
             label: t(
@@ -2379,6 +2485,227 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
       </section>
 
       <PageUsageGuideBar pageKey={unitId} />
+
+      {unitId === 'general_assembly' && (
+        <section className="bg-gradient-to-r from-indigo-50/90 via-amber-50/60 to-white border border-indigo-200 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-900 text-amber-300 flex items-center justify-center shrink-0">
+                <Landmark className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-[11px] font-extrabold text-indigo-800 uppercase tracking-wide">
+                  {t('የሁሉም የበላይ ከፍተኛ ሥልጣን አካል · አንቀጽ 20–21 (ገጽ 27–30)', 'Supreme Church Authority · Articles 20–21 (Pages 27–30)')}
+                </div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
+                  {t(
+                    'የአጥቢያ ቤተ ክርስቲያን የአባላት ጠቅላላ ጉባኤ — ከሽማግሌዎችና ከኦዲተር በላይ ከፍተኛው ባለሥልጣን',
+                    'Local Church General Assembly — Supreme Authority Above Elders Council & Independent Auditor'
+                  )}
+                </h3>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+              {activeSubTab !== 'governance_exec' && (
+                <button
+                  type="button"
+                  onClick={() => openGovernanceSection('assembly_council')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-extrabold transition cursor-pointer"
+                >
+                  <Gavel className="w-3.5 h-3.5" />
+                  <span>{t('የጠቅላላ ጉባኤ ስብሰባና ውሳኔ (20–21)', 'Run General Assembly (20–21)')}</span>
+                </button>
+              )}
+              {activeSubTab !== 'unit_charter' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('unit_charter')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold transition cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{t('መተዳደሪያ ደንብ (አንቀጽ 20–21)', 'Charter (Art. 20–21)')}</span>
+                </button>
+              )}
+              {activeSubTab !== 'elders_submissions' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('elders_submissions')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-extrabold transition cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {t(
+                      `ለጠቅላላ ጉባኤ የቀረቡ (${submissions.filter((s) => s.status === 'endorsed_for_assembly').length})`,
+                      `Assembly Queue (${submissions.filter((s) => s.status === 'endorsed_for_assembly').length})`
+                    )}
+                  </span>
+                </button>
+              )}
+              {activeSubTab !== 'executive_reports' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('executive_reports')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-950 text-xs font-bold transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>{t('የሁሉም ገጽ ሪፖርት', 'All-Pages Report')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="bg-white border border-indigo-200/80 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {t('የጉባኤ አባላትና ምልዓተ ጉባኤ (21.1, 21.3)', 'Assembly Members & Quorum (21.1, 21.3)')}
+              </div>
+              <div className="text-sm font-extrabold text-slate-900 mt-1 tabular-nums">
+                {t(`${churchMembers.length.toLocaleString()} አባላት · ምልዓተ ጉባኤ (>50%)፦ ${Math.floor(churchMembers.length / 2) + 1}+`, `${churchMembers.length.toLocaleString()} Members · Quorum (>50%): ${Math.floor(churchMembers.length / 2) + 1}+`)}
+              </div>
+              <div className="text-[11px] text-slate-600 mt-0.5">
+                {t('ሁሉም የአጥቢያ አባላት የጠቅላላ ጉባኤ አባላት ናቸው (21.1)', 'All local church members belong to General Assembly (21.1)')}
+              </div>
+            </div>
+            <div className="bg-white border border-indigo-200/80 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {t('ቋሚ ስብሰባና የጥሪ ቀን (21.2, 21.6)', 'Regular Schedule & Notice (21.2, 21.6)')}
+              </div>
+              <div className="text-sm font-extrabold text-indigo-950 mt-1">
+                {t('በየ6 ወሩ መደበኛ ጉባኤ · ከ15 ቀን በፊት ጥሪ', 'Every 6 Months Regular · 15-Day Advance Notice')}
+              </div>
+              <div className="text-[11px] text-slate-600 mt-0.5">
+                {t('በሽማግሌዎች ወይም ከ50%+1 አባላት አስቸኳይ ጉባኤ ሊጠራ ይችላል', 'Emergency session possible via Elders or >50% member request')}
+              </div>
+            </div>
+            <div className="bg-white border border-indigo-200/80 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {t('በቀጥታ ተጠሪ የሆኑ ዋና አካላት (ገጽ 27)', 'Directly Accountable Branches (Page 27)')}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 print:hidden">
+                {canNavigateToUnit('auditor') && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectUnit('auditor')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    <Scale className="w-3 h-3" />
+                    <span>{t('ኦዲተር (37)', 'Auditor (37)')}</span>
+                  </button>
+                )}
+                {canNavigateToUnit('elders_council') && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectUnit('elders_council')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3 h-3" />
+                    <span>{t('የሽማግሌዎች ጉባኤ (22–25)', 'Elders Council (22–25)')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {unitId === 'auditor' && (
+        <section className="bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-white border border-emerald-300 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                <Scale className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wide">
+                  {t('ገለልተኛ የአጥቢያ ኦዲተር · ከጠቅላላ ጉባኤ በታች · አንቀጽ 37 (ገጽ 27, 53–54)', 'Independent Parish Auditor · Under General Assembly · Article 37')}
+                </div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
+                  {t(
+                    'የአጥቢያ ቤተ ክርስቲያን ኦዲተር ኮሚቴ (2–3 ገለልተኛ አባላት · 3 ዓመት ዘመን)',
+                    'Independent Church Audit Committee (2–3 Members · 3-Year Term)'
+                  )}
+                </h3>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+              {activeSubTab !== 'auditor_control' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('auditor_control')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-extrabold transition cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  <span>{t('የኦዲት መቆጣጠሪያና ሰኔ 30 (37)', 'Audit Desk & Sene 30 (37)')}</span>
+                </button>
+              )}
+              {activeSubTab !== 'unit_charter' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('unit_charter')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-extrabold transition cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{t('ደንብና ሥልጣን (አንቀጽ 37)', 'Auditor Charter (Art. 37)')}</span>
+                </button>
+              )}
+              {activeSubTab !== 'executive_reports' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('executive_reports')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 text-xs font-extrabold transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>{t('የሁሉም ገጽ የፋይናንስ ሪፖርት', 'All-Pages Finance Report')}</span>
+                </button>
+              )}
+              {activeSubTab !== 'send_to_authority' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('send_to_authority')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold transition cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{t('ለጠቅላላ ጉባኤ ሪፖርት አቅርብ', 'Report to General Assembly')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="bg-white border border-emerald-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {t('ተጠሪነት እና ገለልተኛነት (37.1, 37.2)', 'Accountability & Independence (37.1, 37.2)')}
+              </div>
+              <div className="text-sm font-extrabold text-emerald-900 mt-1">
+                {t('ተጠሪነቱ በቀጥታ ለጠቅላላ ጉባኤ ብቻ', 'Accountable Directly to General Assembly')}
+              </div>
+              <div className="text-[11px] text-slate-600 mt-0.5">
+                {t('በሽማግሌዎች አስመራጭነት በጠቅላላ ጉባኤ ይመረጣል', 'Elected by General Assembly; independent from Elders & Finance')}
+              </div>
+            </div>
+            <div className="bg-white border border-emerald-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {t('የኮሚቴ አባላት ብዛትና ዘመን (37.3, 37.4)', 'Committee Size & Term (37.3, 37.4)')}
+              </div>
+              <div className="text-sm font-extrabold text-slate-900 mt-1 tabular-nums">
+                {t('ከ 2 እስከ 3 አባላት · 3 ዓመት ዘመን (ለ2ኛ ጊዜ ይቻላል)', '2–3 Independent Members · 3-Year Term')}
+              </div>
+              <div className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
+                {t('በመዝገብ ላይ ያሉ የኦዲት ኮሚቴ መሪዎች፦', 'Registered Committee Leaders:')} {(ws.leaders || []).length}
+              </div>
+            </div>
+            <div className="bg-white border border-emerald-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-slate-500">
+                {t('ዋና የኦዲት ተግባራት (37.1.1–37.5)', 'Core Audit Mandates (37.1.1–37.5)')}
+              </div>
+              <div className="text-[12px] font-bold text-slate-800 mt-1 leading-relaxed">
+                {t(
+                  'ገቢ/ወጪ ምርመራ · ንብረት ቆጠራ · ሰኔ 30 መዝጊያ · የመሪዎች ርክክብ · የበላይ መዋቅር መዋጮ % እና ለቀጣይ መዋቅር ሪፖርት',
+                  'Income/Expense · Asset Count · June 30 Close · Election Handover · Union % Remittance'
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {unitId === 'elders_council' && (
         <section ref={eldersCharterRef} className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
@@ -3809,6 +4136,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           }}
           canNavigateToUnit={canNavigateToUnit}
           onOpenGovernanceConsole={
+            unitId === 'general_assembly' ||
+            unitId === 'auditor' ||
             unitId === 'office' ||
             unitId === 'admin_finance' ||
             unitId === 'spiritual_council' ||
@@ -3817,6 +4146,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               : undefined
           }
           onOpenAuthoritySubmit={
+            unitId === 'auditor' ||
             unitId === 'holistic_community' ||
             unitId === 'development' ||
             unitId === 'office' ||
@@ -3829,8 +4159,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         />
       )}
 
-      {/* Sub-view: Full Church Constitution Folder (Super Admin & Executive Elders Council) */}
-      {activeSubTab === 'guidelines_folder' && unitId === 'elders_council' && (
+      {/* Sub-view: Full Church Constitution Folder (General Assembly & Executive Elders Council) */}
+      {activeSubTab === 'guidelines_folder' &&
+        (unitId === 'general_assembly' || unitId === 'elders_council') && (
         <SectorGuidelinesFolderPanel
           currentYear={currentYear}
           departmentDataMap={departmentDataMap}
@@ -4284,9 +4615,10 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         />
       )}
 
-      {/* Sub-view: Send Plans, Reports & Letters Directly to Elders Council / Vice Chair (Art. 26, 34, 36) */}
+      {/* Sub-view: Send Plans, Reports & Letters Directly to General Assembly / Elders Council / Vice Chair (Art. 26, 34, 36, 37) */}
       {activeSubTab === 'send_to_authority' &&
-        (unitId === 'holistic_community' ||
+        (unitId === 'auditor' ||
+          unitId === 'holistic_community' ||
           unitId === 'development' ||
           unitId === 'office' ||
           unitId === 'admin_finance') && (
@@ -4299,7 +4631,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
             availablePlans={ws.plans}
             activitiesSummaryText={departmentSummaryText}
             senderTargetAuthority={
-              unitId === 'holistic_community' || unitId === 'development'
+              unitId === 'auditor'
+                ? 'general_assembly'
+                : unitId === 'holistic_community' || unitId === 'development'
                 ? 'vice_chair'
                 : 'elders_council'
             }
@@ -4314,6 +4648,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         governance &&
         onUpdateGovernance && (
           <ConstitutionalExecutionConsole
+            key={`${unitId}:${activeSubTab}`}
             unitId={unitId}
             currentYear={currentYear}
             currentUserRole={currentUserRole}
@@ -4424,7 +4759,10 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
       )}
 
       {/* Sub-view: Executive Consolidated All-Pages Report (Work Execution, Income, Expense, Chapels & 4 Exports) */}
-      {activeSubTab === 'executive_reports' && unitId === 'elders_council' && (
+      {activeSubTab === 'executive_reports' &&
+        (unitId === 'general_assembly' ||
+          unitId === 'auditor' ||
+          unitId === 'elders_council') && (
         <ExecutiveConsolidatedReportPanel
           appData={
             fullAppData || {
@@ -4457,15 +4795,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         />
       )}
 
-      {/* Sub-view: Elders Council Full Submissions Oversight */}
-      {activeSubTab === 'elders_submissions' && unitId === 'elders_council' && (
+      {/* Sub-view: Elders Council & General Assembly Full Submissions Oversight */}
+      {activeSubTab === 'elders_submissions' &&
+        (unitId === 'general_assembly' || unitId === 'elders_council') && (
         <MinistrySubmissionsPanel
           mode="elders_overview"
           unitId={unitId}
           unitName={unit.name}
           currentYear={currentYear}
           submissions={submissions}
-          initialViewFilter="all"
+          initialViewFilter={unitId === 'general_assembly' ? 'assembly_endorsed' : 'all'}
           onEldersApprove={onEldersApprove}
           onEldersReturn={onEldersReturn}
         />
@@ -4516,9 +4855,10 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           />
         )}
 
-      {/* Sub-view: Official Church Letters Studio (Spiritual, Admin & Executive Council) */}
+      {/* Sub-view: Official Church Letters Studio (General Assembly, Spiritual, Admin & Executive Council) */}
       {activeSubTab === 'official_letters' &&
-        (unitId === 'spiritual_council' ||
+        (unitId === 'general_assembly' ||
+          unitId === 'spiritual_council' ||
           unitId === 'admin_finance' ||
           unitId === 'elders_council') && (
           <OfficialLettersPanel
@@ -4600,9 +4940,10 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           />
         )}
 
-      {/* Sub-view: Embedded Email & Telegram Bot Hub (Elders Council, Spiritual Council, Admin & Finance) */}
+      {/* Sub-view: Embedded Email & Telegram Bot Hub (General Assembly, Elders Council, Spiritual Council, Admin & Finance) */}
       {activeSubTab === 'community_hub' &&
-        (unitId === 'elders_council' ||
+        (unitId === 'general_assembly' ||
+          unitId === 'elders_council' ||
           unitId === 'spiritual_council' ||
           unitId === 'admin_finance') && (
           <div className="space-y-3">

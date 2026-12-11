@@ -3,6 +3,14 @@ import { OrgUnitId } from '../types';
 export type AppLanguage = 'am' | 'en';
 
 export const UNIT_TRANSLATIONS_EN: Record<OrgUnitId, { name: string; shortDesc: string }> = {
+  general_assembly: {
+    name: 'General Assembly (Supreme Body)',
+    shortDesc: ''
+  },
+  auditor: {
+    name: 'Auditor (Independent Audit Committee)',
+    shortDesc: ''
+  },
   elders_council: {
     name: 'Elders Council (Executive Committee)',
     shortDesc: ''

@@ -632,7 +632,7 @@ export const PinManageTab: React.FC<PinManageTabProps> = ({
                   ሁሉም መዋቅር ክፍሎች ({CHURCH_ORG_UNITS.length})
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  ከሽማግሌዎች ጉባኤ እስከ ሴቶች/ወንዶች ህብረት ያሉ ሁሉም ዘርፎች
+                  ከጠቅላላ ጉባኤ እና ኦዲተር እስከ ሴቶች/ወንዶች ህብረት ያሉ ሁሉም ዘርፎች
                 </div>
               </div>
             </label>
@@ -893,7 +893,11 @@ export const PinManageTab: React.FC<PinManageTabProps> = ({
                   <div className="min-w-0">
                     <div className="font-extrabold text-xs text-slate-900 break-words leading-snug">{unit.name}</div>
                     <div className="text-[10px] text-slate-500 break-words leading-snug">
-                      {unit.id === 'children_ministry'
+                      {unit.id === 'general_assembly'
+                        ? 'ከሁሉም የበላይ የሥልጣን አካል ገጽ (አንቀጽ 20–21)'
+                        : unit.id === 'auditor'
+                        ? 'ከጠቅላላ ጉባኤ በታች · ገለልተኛ ኦዲተር ገጽ (አንቀጽ 37)'
+                        : unit.id === 'children_ministry'
                         ? 'ከመሪዎች PIN ጋር የተያያዘ'
                         : unit.id === 'youth_ministry'
                         ? 'የወጣቶች አገልግሎት መሪዎች ገጽ PIN'

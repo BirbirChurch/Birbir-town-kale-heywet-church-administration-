@@ -381,7 +381,7 @@ export interface OrgUnitStatsRow {
   unitId: OrgUnitId;
   code: string;
   nameAm: string;
-  level: 1 | 2 | 3 | 4;
+  level: 1 | 2 | 3 | 4 | 5;
   supportsFinance: boolean;
   peopleCounts: GenderTotalCounts;
   directMembersCount: number;

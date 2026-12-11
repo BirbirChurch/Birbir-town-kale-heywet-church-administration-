@@ -22,7 +22,9 @@ import {
   HandHeart,
   School,
   Globe,
-  Ban
+  Ban,
+  Landmark,
+  Scale
 } from 'lucide-react';
 import { DualLiveClock } from './DualDate';
 import {
@@ -91,6 +93,8 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   const [showPin, setShowPin] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
+  const generalAssemblyUnit = useMemo(() => getOrgUnitById('general_assembly')!, []);
+  const auditorUnit = useMemo(() => getOrgUnitById('auditor')!, []);
   const eldersUnit = useMemo(() => getOrgUnitById('elders_council')!, []);
   const officeUnit = useMemo(() => getOrgUnitById('office')!, []);
   const officeChildren = useMemo(() => getOrgUnitChildren('office'), []);
@@ -279,6 +283,10 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
   const getUnitIcon = (id: OrgUnitId, className = 'w-4 h-4') => {
     switch (id) {
+      case 'general_assembly':
+        return <Landmark className={className} />;
+      case 'auditor':
+        return <Scale className={className} />;
       case 'elders_council':
         return <Shield className={className} />;
       case 'office':
@@ -349,9 +357,21 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     }
     if (activeUnit) {
       const theme = getOrgUnitTheme(activeUnit.id);
+      const unitSubtitle =
+        activeUnit.id === 'general_assembly'
+          ? t(
+              'ከሁሉም የበላይ ከፍተኛ የሥልጣን አካል · አንቀጽ 20–21 (በዓመት 2 ጊዜ መደበኛ ስብሰባ)',
+              'Supreme Governing Authority · Articles 20–21 (Biannual Regular Sessions)'
+            )
+          : activeUnit.id === 'auditor'
+          ? t(
+              'ከጠቅላላ ጉባኤ በታች · ገለልተኛ የፋይናንስና የንብረት ቁጥጥር (2–3 አባላት · አንቀጽ 37)',
+              'Subordinate to General Assembly · Independent Audit Committee (2–3 Members · Art. 37)'
+            )
+          : '';
       return {
         title: unitName(activeUnit.id, activeUnit.name),
-        subtitle: '',
+        subtitle: unitSubtitle,
         headerBg: theme.loginHeaderBg,
         buttonBg: `${theme.buttonBg} ${theme.buttonHover}`,
         ringClass: theme.ringClass,
@@ -368,6 +388,8 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     };
   };
 
+  const generalAssemblyTheme = ORG_UNIT_THEMES.general_assembly;
+  const auditorTheme = ORG_UNIT_THEMES.auditor;
   const eldersTheme = ORG_UNIT_THEMES.elders_council;
   const officeTheme = ORG_UNIT_THEMES.office;
   const spiritualTheme = ORG_UNIT_THEMES.spiritual_council;
@@ -528,39 +550,113 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
           {/* Organizational Portal Directory Card */}
           <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-sm">
-            {/* Level 1: Elders Council Governance Banner */}
+            {/* Level 1: Supreme Authority — General Assembly (ጠቅላላ ጉባኤ) */}
             <div
-              className={`px-5 sm:px-6 py-4 border-b border-amber-200/80 ${eldersTheme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+              className={`px-5 sm:px-6 py-4 border-b border-indigo-200/80 ${generalAssemblyTheme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 <div
-                  className={`w-11 h-11 rounded-xl ${eldersTheme.iconBg} ${eldersTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
+                  className={`w-12 h-12 rounded-xl ${generalAssemblyTheme.iconBg} ${generalAssemblyTheme.iconText} flex items-center justify-center shrink-0 shadow-xs ring-2 ring-amber-400/50`}
                 >
-                  {getUnitIcon('elders_council', 'w-5 h-5')}
+                  {getUnitIcon('general_assembly', 'w-6 h-6')}
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
-                    {unitName(eldersUnit.id, eldersUnit.name)}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                      {unitName(generalAssemblyUnit.id, generalAssemblyUnit.name)}
+                    </h2>
+                    <span className="text-[11px] font-extrabold text-indigo-900 bg-indigo-100/90 border border-indigo-200 px-2 py-0.5 rounded-md">
+                      {t('ከሁሉም የበላይ · አንቀጽ 20–21', 'Supreme Authority · Art. 20–21')}
+                    </span>
+                  </div>
                   <p className="text-[11px] text-slate-600 font-medium mt-0.5">
                     {t(
-                      'የአጥቢያ ቤተ ክርስቲያን ከፍተኛ የአመራር እና የመዋቅር ማውጫ',
-                      'Local Church Governance & Ministry Portal Directory'
+                      'የአጥቢያ ቤተ ክርስቲያን ከፍተኛ የሥልጣን አካል — በዓመት 2 ጊዜ መደበኛ ስብሰባ፣ በጀት ማጽደቅና የሽማግሌዎች/ኦዲተር ሪፖርት ቁጥጥር',
+                      'Highest church governing body — Biannual regular sessions, budget ratification, and oversight of Elders & Auditor'
                     )}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => handleSelectUnit('elders_council')}
-                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl ${eldersTheme.buttonBg} ${eldersTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
+                onClick={() => handleSelectUnit('general_assembly')}
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl ${generalAssemblyTheme.buttonBg} ${generalAssemblyTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
               >
                 <KeyRound className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span>{t('ግባ', 'Enter')}</span>
               </button>
             </div>
 
-            {/* Level 2: Two-Column Balanced Organizational Branches */}
+            {/* Level 2: Direct Subordinate Tier Under General Assembly — Independent Auditor & Elders Council */}
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200/90 bg-slate-50/70">
+              <div className="pl-3 sm:pl-4 border-l-2 border-indigo-300/90 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+                {/* Branch A: Independent Auditor (Direct to General Assembly, Art. 37) */}
+                <div
+                  className={`lg:col-span-5 p-4 rounded-xl border ${auditorTheme.surfaceBg} ${auditorTheme.surfaceBorder} flex flex-col sm:flex-row lg:flex-col xl:flex-row sm:items-center lg:items-stretch xl:items-center justify-between gap-3 shadow-2xs`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl ${auditorTheme.iconBg} ${auditorTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
+                    >
+                      {getUnitIcon('auditor', 'w-5 h-5')}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                        {unitName(auditorUnit.id, auditorUnit.name)}
+                      </h3>
+                      <p className="text-[11px] text-slate-600 font-medium mt-0.5 leading-snug">
+                        {t(
+                          'ከጠቅላላ ጉባኤ በታች · ገለልተኛ (2–3 አባላት · አንቀጽ 37)',
+                          'Under General Assembly · Independent (2–3 Members · Art. 37)'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectUnit('auditor')}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl ${auditorTheme.buttonBg} ${auditorTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                    <span>{t('ግባ', 'Enter')}</span>
+                  </button>
+                </div>
+
+                {/* Branch B: Elders Council (Executive & Spiritual Leadership Under General Assembly, Art. 22–25) */}
+                <div
+                  className={`lg:col-span-7 p-4 rounded-xl border ${eldersTheme.surfaceBg} ${eldersTheme.surfaceBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl ${eldersTheme.iconBg} ${eldersTheme.iconText} flex items-center justify-center shrink-0 shadow-xs`}
+                    >
+                      {getUnitIcon('elders_council', 'w-5 h-5')}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+                        {unitName(eldersUnit.id, eldersUnit.name)}
+                      </h3>
+                      <p className="text-[11px] text-slate-600 font-medium mt-0.5 leading-snug">
+                        {t(
+                          'ከጠቅላላ ጉባኤ በታች · አስፈጻሚና መንፈሳዊ አመራር (አንቀጽ 22–25)',
+                          'Under General Assembly · Executive & Spiritual Governance (Art. 22–25)'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectUnit('elders_council')}
+                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl ${eldersTheme.buttonBg} ${eldersTheme.buttonHover} text-white text-xs font-extrabold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap`}
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>{t('ግባ', 'Enter')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Level 3: Two-Column Balanced Organizational Branches Under Elders Council */}
             <div className="p-4 sm:p-6 bg-slate-50/40 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               {/* Branch 1: Church Office */}
               <div className="space-y-3">

@@ -383,7 +383,11 @@ return () => {
         unitId || (chapel ? 'chapels_dept' : 'children_ministry');
       setLoggedInUnit(resolvedUnit);
       setActiveOrgUnit(resolvedUnit);
-      if (resolvedUnit === 'elders_council') {
+      if (
+        resolvedUnit === 'general_assembly' ||
+        resolvedUnit === 'auditor' ||
+        resolvedUnit === 'elders_council'
+      ) {
         setActiveAdminView('unitPage');
       }
     }
@@ -624,7 +628,10 @@ return () => {
       if (currentUserRole === 'teacher' || loggedInChapel) return false;
       if (!loggedInUnit) return false;
       if (targetUnitId === loggedInUnit) return true;
-      if (loggedInUnit === 'elders_council') return true;
+      if (loggedInUnit === 'general_assembly') return true;
+      if (loggedInUnit === 'elders_council') {
+        return targetUnitId !== 'general_assembly' && targetUnitId !== 'auditor';
+      }
       if (loggedInUnit === 'office') {
         return (
           targetUnitId === 'holistic_community' ||
@@ -648,7 +655,12 @@ return () => {
     (targetUnitId: OrgUnitId) => {
       if (!canNavigateToUnit(targetUnitId)) return;
       setActiveOrgUnit(targetUnitId);
-      if (currentUserRole === 'admin' || loggedInUnit === 'elders_council') {
+      if (
+        currentUserRole === 'admin' ||
+        loggedInUnit === 'general_assembly' ||
+        loggedInUnit === 'auditor' ||
+        loggedInUnit === 'elders_council'
+      ) {
         setActiveAdminView('unitPage');
       }
       setIsMobileSidebarOpen(false);
@@ -728,13 +740,27 @@ return () => {
   const handleCreateSubmission = useCallback(
     (payload: Omit<MinistrySubmission, 'id' | 'status' | 'submittedAt'>) => {
       const now = new Date().toISOString();
+      const goesDirectToAssembly = payload.targetAuthority === 'general_assembly';
       const goesDirectToElders =
         payload.targetAuthority === 'elders_council' || payload.targetAuthority === 'vice_chair';
       const newSubmission: MinistrySubmission = {
         ...payload,
         id: generateUniqueId(),
-        status: goesDirectToElders ? 'forwarded_to_elders' : 'pending_spiritual',
-        ...(goesDirectToElders ? { forwardedToElders: true, forwardedToEldersAt: now } : {}),
+        status: goesDirectToAssembly
+          ? 'endorsed_for_assembly'
+          : goesDirectToElders
+          ? 'forwarded_to_elders'
+          : 'pending_spiritual',
+        ...(goesDirectToAssembly
+          ? {
+              forwardedToElders: true,
+              forwardedToEldersAt: now,
+              endorsedForAssembly: true,
+              endorsedForAssemblyAt: now
+            }
+          : goesDirectToElders
+          ? { forwardedToElders: true, forwardedToEldersAt: now }
+          : {}),
         submittedAt: now
       };
       updateAppData(
@@ -757,12 +783,25 @@ return () => {
           submissions: (prev.submissions || []).map((s) => {
             if (s.id !== id) return s;
             const targetAuth = updates.targetAuthority || s.targetAuthority;
+            const goesDirectToAssembly = targetAuth === 'general_assembly';
             const goesDirectToElders =
               targetAuth === 'elders_council' || targetAuth === 'vice_chair';
             return {
               ...s,
               ...updates,
-              status: goesDirectToElders ? 'forwarded_to_elders' : 'pending_spiritual',
+              status: goesDirectToAssembly
+                ? 'endorsed_for_assembly'
+                : goesDirectToElders
+                ? 'forwarded_to_elders'
+                : 'pending_spiritual',
+              ...(goesDirectToAssembly
+                ? {
+                    forwardedToElders: true,
+                    forwardedToEldersAt: s.forwardedToEldersAt || now,
+                    endorsedForAssembly: true,
+                    endorsedForAssemblyAt: now
+                  }
+                : {}),
               updatedAt: now
             };
           })
@@ -2673,7 +2712,8 @@ return (
               currentUserRole === 'admin' ||
               (!loggedInChapel &&
                 currentUserRole !== 'teacher' &&
-                (loggedInUnit === 'elders_council' ||
+                (loggedInUnit === 'general_assembly' ||
+                  loggedInUnit === 'elders_council' ||
                   loggedInUnit === 'office' ||
                   loggedInUnit === 'spiritual_council' ||
                   loggedInUnit === 'children_ministry'))
@@ -3052,10 +3092,13 @@ return (
                       </div>
                     )}
 
-                    {currentUserRole !== 'admin' && loggedInUnit === 'elders_council' && (
+                    {currentUserRole !== 'admin' &&
+                      (loggedInUnit === 'general_assembly' || loggedInUnit === 'elders_council') && (
                       <div className="space-y-1 pb-3 mb-3 border-b border-slate-200">
                         <div className="px-2 pb-1 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                          {t('የሽማግሌዎች ጉባኤ አጠቃላይ እይታ', 'Elders Council Oversight')}
+                          {loggedInUnit === 'general_assembly'
+                            ? t('የጠቅላላ ጉባኤ አጠቃላይ እይታ', 'General Assembly Oversight')
+                            : t('የሽማግሌዎች ጉባኤ አጠቃላይ እይታ', 'Elders Council Oversight')}
                         </div>
                         <button
                           type="button"
@@ -3097,7 +3140,9 @@ return (
                       </div>
                       {sidebarUnits.map((u) => {
                         const isActive =
-                          ((currentUserRole !== 'admin' && loggedInUnit !== 'elders_council') ||
+                          ((currentUserRole !== 'admin' &&
+                            loggedInUnit !== 'general_assembly' &&
+                            loggedInUnit !== 'elders_council') ||
                             activeAdminView === 'unitPage') &&
                           activeOrgUnit === u.id;
                         const indentPx = Math.max(0, (u.level - 1) * 12);
@@ -3187,7 +3232,9 @@ return (
                     onDeleteFamilyGroup={handleDeleteFamilyGroup}
                     onBackToOverview={() => setActiveAdminView('adminOverview')}
                   />
-                ) : (currentUserRole === 'admin' || loggedInUnit === 'elders_council') &&
+                ) : (currentUserRole === 'admin' ||
+                    loggedInUnit === 'general_assembly' ||
+                    loggedInUnit === 'elders_council') &&
                   activeAdminView === 'sectorGuidelinesFolderTab' ? (
                   <SectorGuidelinesFolderPanel
                     currentYear={currentYear}
@@ -3287,7 +3334,9 @@ return (
                     pageSettings={appData.pageSettings?.pinManage}
                     onUpdatePageSettings={(next) => handleUpdatePageSettings('pinManage', next)}
                   />
-                ) : (currentUserRole === 'admin' || loggedInUnit === 'elders_council') &&
+                ) : (currentUserRole === 'admin' ||
+                    loggedInUnit === 'general_assembly' ||
+                    loggedInUnit === 'elders_council') &&
                   activeAdminView === 'churchOverviewStatsTab' ? (
                   <ChurchStatisticsDashboardTab
                     currentYear={currentYear}

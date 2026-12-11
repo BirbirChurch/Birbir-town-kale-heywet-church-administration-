@@ -41,6 +41,34 @@ const DEFAULT_RULE = (unitId: OrgUnitId): CommitteeConstitutionalRule => ({
 export const COMMITTEE_CONSTITUTIONAL_RULES: Partial<
   Record<OrgUnitId, CommitteeConstitutionalRule>
 > = {
+  general_assembly: {
+    unitId: 'general_assembly',
+    articleRef: 'አንቀጽ 20 እና 21',
+    minMembers: 1,
+    maxMembers: 5000,
+    termYears: 3,
+    maxConsecutiveTerms: 2,
+    restTermsAfterMax: 1,
+    ratificationBody: 'የአባላት ጠቅላላ ጉባኤ (21.1)',
+    ruleSummaryAm:
+      'ሁሉም የአጥቢያ አባላት የጠቅላላ ጉባኤ አባላት ናቸው · በየ6 ወሩ መደበኛ ጉባኤ · ከ15 ቀን በፊት ጥሪ · ከ50%+1 ምልዓተ ጉባኤ',
+    ruleSummaryEn:
+      'All church members belong to General Assembly · Meets every 6 months · 15-day notice · >50% quorum'
+  },
+  auditor: {
+    unitId: 'auditor',
+    articleRef: 'አንቀጽ 37 (37.1–37.5)',
+    minMembers: 2,
+    maxMembers: 3,
+    termYears: 3,
+    maxConsecutiveTerms: 2,
+    restTermsAfterMax: 1,
+    ratificationBody: 'ጠቅላላ ጉባኤ — በሽማግሌዎች አስመራጭነት (37.2)',
+    ruleSummaryAm:
+      'ገለልተኛ የኦዲተር ኮሚቴ (ከ2–3 አባላት) · ተጠሪነቱ በቀጥታ ለጠቅላላ ጉባኤ · 3 ዓመት ዘመን (ለ2ኛ ጊዜ ሊመረጥ ይችላል)',
+    ruleSummaryEn:
+      'Independent Audit Committee (2–3 members) · Accountable directly to General Assembly · 3-year term (up to 2nd term)'
+  },
   elders_council: {
     unitId: 'elders_council',
     articleRef: 'አንቀጽ 22 እና 24.1.5',

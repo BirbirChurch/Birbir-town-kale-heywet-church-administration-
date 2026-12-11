@@ -566,7 +566,16 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
                 let primaryCount = ws.members.length;
                 let extraNote = '';
-                if (u.id === 'office' || u.id === 'spiritual_council') {
+                if (u.id === 'general_assembly') {
+                  primaryCount = churchMembers.length;
+                  extraNote = t('ከሁሉም የበላይ · አንቀጽ 20–21', 'Supreme Authority · Art. 20–21');
+                } else if (u.id === 'auditor') {
+                  primaryCount = (ws.leaders || []).length || ws.members.length;
+                  extraNote = t(
+                    'ከጠቅላላ ጉባኤ በታች · ገለልተኛ (2–3 አባላት · አንቀጽ 37)',
+                    'Under General Assembly · Independent (2–3 Members · Art. 37)'
+                  );
+                } else if (u.id === 'office' || u.id === 'spiritual_council') {
                   extraNote = `${t('የቤተክርስቲያን ቋት', 'Church Registry')} (${churchMembers.length})`;
                 } else if (u.id === 'children_ministry') {
                   primaryCount = churchChildren.length;

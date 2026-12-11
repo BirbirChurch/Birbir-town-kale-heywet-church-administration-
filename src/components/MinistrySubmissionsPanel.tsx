@@ -57,7 +57,7 @@ interface MinistrySubmissionsPanelProps {
   availablePlans?: AnnualPlanItem[];
   activitiesSummaryText?: string;
   lockedChapel?: string | null;
-  senderTargetAuthority?: 'spiritual_council' | 'elders_council' | 'vice_chair';
+  senderTargetAuthority?: 'spiritual_council' | 'elders_council' | 'vice_chair' | 'general_assembly';
   initialViewFilter?:
     | 'all'
     | 'pending'
@@ -198,7 +198,7 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
   const [cSenderPerson, setCSenderPerson] = useState('');
   const [cBudgetAmount, setCBudgetAmount] = useState('');
   const [cTargetAuthority, setCTargetAuthority] = useState<
-    'spiritual_council' | 'elders_council' | 'vice_chair'
+    'spiritual_council' | 'elders_council' | 'vice_chair' | 'general_assembly'
   >(senderTargetAuthority);
   const [cContent, setCContent] = useState('');
   const [cAttachPlans, setCAttachPlans] = useState(false);
@@ -534,6 +534,7 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
         parsedBudget !== undefined && !isNaN(parsedBudget) && parsedBudget >= 0
           ? parsedBudget
           : undefined;
+      const directToAssembly = cTargetAuthority === 'general_assembly';
       const directToElders =
         cTargetAuthority === 'elders_council' || cTargetAuthority === 'vice_chair';
 
@@ -553,11 +554,17 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
           attachmentKey: primaryAtt?.storageKey,
           attachmentDataUrl: primaryAtt?.dataUrl,
           attachments: persistedAttachments.length > 0 ? persistedAttachments : undefined,
-          status: directToElders ? 'forwarded_to_elders' : 'pending_spiritual'
+          status: directToAssembly
+            ? 'endorsed_for_assembly'
+            : directToElders
+            ? 'forwarded_to_elders'
+            : 'pending_spiritual'
         });
         setIsComposeOpen(false);
         showTempFeedback(
-          directToElders
+          directToAssembly
+            ? 'ተስተካክሎ በድጋሚ ለጠቅላላ ጉባኤ ተልኳል።'
+            : directToElders
             ? 'ተስተካክሎ በድጋሚ ለሽማግሌዎች ጉባኤ / ምክትል ሰብሳቢ ተልኳል።'
             : 'ተስተካክሎ በድጋሚ ለመንፈሳዊ ዘርፍ ጉባኤ ተልኳል።'
         );
@@ -587,7 +594,11 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
         setIsComposeOpen(false);
         showTempFeedback(
           `${TYPE_META[cType].label} "${cTitle.trim()}"${firstFileName ? ` (${persistedAttachments.length} ፋይል)` : ''} ${
-            directToElders ? 'ለሽማግሌዎች ጉባኤ' : 'ለመንፈሳዊ ዘርፍ ጉባኤ'
+            directToAssembly
+              ? 'ለጠቅላላ ጉባኤ'
+              : directToElders
+              ? 'ለሽማግሌዎች ጉባኤ'
+              : 'ለመንፈሳዊ ዘርፍ ጉባኤ'
           } በተሳካ ሁኔታ ተልኳል።`
         );
       }
@@ -615,7 +626,12 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
           <div className="space-y-1">
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
               {mode === 'sender' &&
-                (senderTargetAuthority === 'vice_chair'
+                (senderTargetAuthority === 'general_assembly'
+                  ? t(
+                      'የኦዲት ሪፖርት እና የንብረት ቆጠራ ውጤት ለጠቅላላ ጉባኤ ማቅረቢያ (አንቀጽ 37.1.4)',
+                      'Submit Annual Audit & Asset Count Report to General Assembly (Art. 37.1.4)'
+                    )
+                  : senderTargetAuthority === 'vice_chair'
                   ? t(
                       'ዕቅድ፣ በጀት እና ሪፖርት ለሽማግሌዎች ጉባኤ / ምክትል ሰብሳቢ መላኪያ (አንቀጽ 34.1)',
                       'Send Plans, Budgets & Reports to Vice-Chair / Elders Council (Art. 34.1)'
@@ -1496,7 +1512,11 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
                     value={cTargetAuthority}
                     onChange={(e) =>
                       setCTargetAuthority(
-                        e.target.value as 'spiritual_council' | 'elders_council' | 'vice_chair'
+                        e.target.value as
+                          | 'spiritual_council'
+                          | 'elders_council'
+                          | 'vice_chair'
+                          | 'general_assembly'
                       )
                     }
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold bg-white"
@@ -1504,6 +1524,7 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
                     <option value="spiritual_council">ለመንፈሳዊ ዘርፍ ጉባኤ (መንፈሳዊ ዘርፎች)</option>
                     <option value="elders_council">ለሽማግሌዎች ጉባኤ (አንቀጽ 23.1.2)</option>
                     <option value="vice_chair">ለምክትል ሰብሳቢ (ሁለንተናዊ/ልማት · አንቀጽ 34.1)</option>
+                    <option value="general_assembly">ለጠቅላላ ጉባኤ (ቀጥታ ተጠሪ · አንቀጽ 20–21 / 37)</option>
                   </select>
                 </div>
                 <div>
@@ -1649,7 +1670,9 @@ export const MinistrySubmissionsPanel: React.FC<MinistrySubmissionsPanelProps> =
                     <>
                       <Send className="w-3.5 h-3.5" />
                       <span>
-                        {cTargetAuthority === 'spiritual_council'
+                        {cTargetAuthority === 'general_assembly'
+                          ? 'ለጠቅላላ ጉባኤ ላክ'
+                          : cTargetAuthority === 'spiritual_council'
                           ? 'ለመንፈሳዊ ዘርፍ ላክ'
                           : 'ለሽማግሌዎች ጉባኤ ላክ'}
                       </span>

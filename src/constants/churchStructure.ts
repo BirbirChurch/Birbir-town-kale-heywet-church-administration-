@@ -24,7 +24,7 @@ export interface OrgUnitDefinition {
   name: string;
   shortDesc: string;
   parentId: OrgUnitId | null;
-  level: 1 | 2 | 3 | 4;
+  level: 1 | 2 | 3 | 4 | 5;
   defaultPin: string;
   kind: OrgUnitKind;
   hasChurchRegistry: boolean;
@@ -51,12 +51,75 @@ export const DEFAULT_LEADERSHIP_ROLE_OPTIONS: string[] = [
 
 export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
   {
+    id: 'general_assembly',
+    code: '0',
+    name: 'ጠቅላላ ጉባኤ (የአባላት ጠቅላላ ጉባኤ)',
+    shortDesc: 'የአጥቢያ ቤተ ክርስቲያን የበላይ ከፍተኛ ሥልጣን አካል (አንቀጽ 20–21)',
+    parentId: null,
+    level: 1,
+    defaultPin: '3000',
+    kind: 'governance',
+    hasChurchRegistry: true,
+    supportsFinance: false,
+    memberNoun: 'የጠቅላላ ጉባኤ አባል (መደበኛ የአጥቢያ አባል)',
+    roleColumnLabel: 'የጉባኤ አባልነት / ድርሻ',
+    roleOptions: [
+      'መደበኛ የአጥቢያ ቤተ ክርስቲያን አባል (21.1)',
+      'የጉባኤው መሪ / ሰብሳቢ (25.1.2)',
+      'የጉባኤው ጸሐፊ (26.1.3)',
+      'የላይኛው እርከን ተወካይ / ታዛቢ (21.5)',
+      'የአስመራጭ ኮሚቴ አባል (20.8 / 37.2)',
+      'የጉባኤ አባል'
+    ],
+    activityCategories: [
+      'መደበኛ የ6 ወር ጠቅላላ ጉባኤ (21.2)',
+      'አስቸኳይ ጠቅላላ ጉባኤ (21.2)',
+      'ዓመታዊ ዕቅድና በጀት ማጽደቅ (20.3)',
+      'የ6 ወር ሪፖርትና አፈጻጸም ግምገማ (20.4)',
+      'የሽማግሌዎች፣ ኮሚቴዎችና ኦዲተር ምርጫ/ማጽደቅ (20.8 / 37.2)',
+      'ዓመታዊ የኦዲት ሪፖርት መቀበልና መወሰን (37.1.4)',
+      'የአባልነት ሥነ-ሥርዓትና የመጨረሻ ውሳኔ (20.10)',
+      'የኅብረቱ ጠቅላላ ጉባኤ ውሳኔ አፈጻጸም (20.12–20.13)'
+    ],
+    financeCategories: []
+  },
+  {
+    id: 'auditor',
+    code: '0.1',
+    name: 'ኦዲተር (ገለልተኛ የኦዲት ኮሚቴ)',
+    shortDesc: 'ተጠሪነቱ በቀጥታ ለጠቅላላ ጉባኤ (2–3 አባላት · አንቀጽ 37)',
+    parentId: 'general_assembly',
+    level: 2,
+    defaultPin: '3002',
+    kind: 'governance',
+    hasChurchRegistry: false,
+    supportsFinance: false,
+    memberNoun: 'የኦዲተር ኮሚቴ አባል (ገለልተኛ)',
+    roleColumnLabel: 'የኦዲት ኮሚቴ ድርሻ',
+    roleOptions: [
+      'ዋና ኦዲተር (የኮሚቴ ሰብሳቢ — 37.4)',
+      'ምክትል ኦዲተር / ጸሐፊ (37.4)',
+      'የኦዲተር ኮሚቴ አባል (2–3 አባላት — 37.4)',
+      'ገለልተኛ የንብረት ቆጠራ ተቆጣጣሪ (37.1.2)'
+    ],
+    activityCategories: [
+      'የአጥቢያዪቱ ገቢና ወጪ ሂሣብ ምርመራ (37.1.1)',
+      'የንብረት ምዝገባና ዓመታዊ ቆጠራ ማረጋገጫ (37.1.2)',
+      'የሰኔ 30 ዓመታዊ ሂሣብ መዝጊያ ቁጥጥር (37.1.3)',
+      'ለጠቅላላ ጉባኤ ዓመታዊ የኦዲት ሪፖርት ማቅረብ (37.1.4)',
+      'በመሪዎች ምርጫ ወቅት የገንዘብና ንብረት ርክክብ (37.1.5)',
+      'ለበላይ መዋቅሮች የመቶኛ መዋጮ ማረጋገጫ (37.1.6)',
+      'የጸደቀውን የኦዲት ሪፖርት ለቀጣይ መዋቅር መላክ (37.5)'
+    ],
+    financeCategories: []
+  },
+  {
     id: 'elders_council',
     code: '1',
     name: 'የሽማግሌዎች ጉባኤ (ስራ አስፈጻሚዎች)',
     shortDesc: '',
-    parentId: null,
-    level: 1,
+    parentId: 'general_assembly',
+    level: 2,
     defaultPin: '3001',
     kind: 'governance',
     hasChurchRegistry: true,
@@ -96,7 +159,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'ጽሕፈት ቤት',
     shortDesc: '',
     parentId: 'elders_council',
-    level: 2,
+    level: 3,
     defaultPin: '3100',
     kind: 'council_registry',
     hasChurchRegistry: true,
@@ -132,7 +195,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'ሁለንተናዊ ማሕበረሰብ አገልግሎት',
     shortDesc: '',
     parentId: 'office',
-    level: 3,
+    level: 4,
     defaultPin: '3101',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -166,7 +229,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የልማት ዘርፍ',
     shortDesc: '',
     parentId: 'holistic_community',
-    level: 4,
+    level: 5,
     defaultPin: '3272',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -195,7 +258,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'አስተዳደርና ፋይናንስ',
     shortDesc: '',
     parentId: 'office',
-    level: 3,
+    level: 4,
     defaultPin: '3102',
     kind: 'finance',
     hasChurchRegistry: false,
@@ -231,7 +294,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የመንፈሳዊ ዘርፍ ጉባኤ',
     shortDesc: '',
     parentId: 'elders_council',
-    level: 2,
+    level: 3,
     defaultPin: '3200',
     kind: 'council_registry',
     hasChurchRegistry: true,
@@ -259,7 +322,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የወንጌል አገልግሎት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3201',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -286,7 +349,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የዲያቆናት አገልግሎት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3202',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -323,7 +386,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የሴቶች አገልግሎት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3203',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -371,7 +434,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የወጣቶች አገልግሎት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3204',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -411,7 +474,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የልጆች አገልግሎት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '5678',
     kind: 'children_sunday_school',
     hasChurchRegistry: false,
@@ -463,7 +526,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'ቻፕሎች',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3206',
     kind: 'chapels',
     hasChurchRegistry: false,
@@ -480,7 +543,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'ፍቅርና ርኅራሄ',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3271',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -506,7 +569,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የመጽሐፍ ቅዱስ ትምህርት ቤት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3273',
     kind: 'school',
     hasChurchRegistry: false,
@@ -523,7 +586,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የርኆቦት መጀመሪያና መካከለኛ ትምህርት ቤት',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3274',
     kind: 'school',
     hasChurchRegistry: false,
@@ -540,7 +603,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የወንዶች መተሳሰብ',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3275',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -558,7 +621,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የሴቶች መተሳሰብ ዘርፍ',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3276',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -576,7 +639,7 @@ export const CHURCH_ORG_UNITS: OrgUnitDefinition[] = [
     name: 'የወጣቶች እና የልጆች ልማት ኢት 1004',
     shortDesc: '',
     parentId: 'spiritual_council',
-    level: 3,
+    level: 4,
     defaultPin: '3277',
     kind: 'ministry',
     hasChurchRegistry: false,
@@ -1044,13 +1107,14 @@ export const PAGE_27_CHURCH_STRUCTURE_TREE: Page27StructureBranch = {
   id: 'general_assembly',
   title: 'የአባላት ጠቅላላ ጉባኤ',
   subtitle: 'የአጥቢያ ቤተ ክርስቲያን ከፍተኛ ሥልጣን አካል (በየ6 ወሩ መደበኛ ጉባኤ)',
+  unitId: 'general_assembly',
   articleBadge: 'አንቀጽ 20–21',
   children: [
     {
       id: 'auditor_branch',
       title: 'ኦዲተር (2–3 አባላት)',
       subtitle: 'ገለልተኛ፣ ተጠሪነቱ በቀጥታ ለጠቅላላ ጉባኤ (የ3 ዓመት ዘመን)',
-      unitId: 'admin_finance',
+      unitId: 'auditor',
       articleBadge: 'አንቀጽ 37'
     },
     {
@@ -2305,6 +2369,40 @@ export interface UnitBylawsCharterDefinition {
 }
 
 export const UNIT_BYLAWS_CHARTERS: Partial<Record<OrgUnitId, UnitBylawsCharterDefinition>> = {
+  general_assembly: {
+    unitId: 'general_assembly',
+    articleNumber: 'አንቀጽ 20 እና አንቀጽ 21',
+    pages: 'ገጽ 27–30',
+    title: 'የአጥቢያ ቤተ ክርስቲያን ጠቅላላ ጉባኤ ሥልጣን፣ ተግባር እና የስብሰባ ሥነ ሥርዓት',
+    accountabilitySummary: 'የአጥቢያ ቤተ ክርስቲያን የበላይ ከፍተኛ ሥልጣን አካል (ገጽ 27 · 20.1–20.14)',
+    committeeSizeSummary: 'ሁሉም የአጥቢያ ቤተ ክርስቲያን አባላት የጠቅላላ ጉባኤ አባላት ናቸው (21.1)',
+    termLimitSummary: 'በየ6 ወሩ መደበኛ ጉባኤ · ከ50%+1 ምልዓተ ጉባኤ · የ15 ቀን ቅድመ ጥሪ (21.2–21.6)',
+    defaultNotes:
+      'ጠቅላላ ጉባኤ የአጥቢያ ቤተ ክርስቲያኒቱ ከፍተኛ ሥልጣን አካል ሲሆን፣ የሽማግሌዎች ጉባኤ እና ገለልተኛው ኦዲተር (2–3 አባላት) በቀጥታ ተጠሪነታቸው ለጠቅላላ ጉባኤ ነው። በየ6 ወሩ በመደበኛነት ወይም በአስቸኳይ በ15 ቀን ቅድመ ማስታወቂያ ተሰብስቦ ዓመታዊ ዕቅድና በጀትን ያጸድቃል፣ የ6 ወር እና የኦዲት ሪፖርት ይገመግማል፣ መሪዎችንና ኦዲተሮችን ይመርጣል እንዲሁም ከባድ የዲሲፕሊን ውሳኔዎችን ያጸድቃል።',
+    mandates: [
+      ...ELDERS_GOVERNANCE_ARTICLES.article20.clauses.map((c) => ({ code: c.code, text: c.text })),
+      ...ELDERS_GOVERNANCE_ARTICLES.article21.clauses.map((c) => ({ code: c.code, text: c.text }))
+    ],
+    relatedArticlesNote:
+      'ከጠቅላላ ጉባኤ በታች የሽማግሌዎች ጉባኤ (አንቀጽ 22–25) እና ገለልተኛ የኦዲተር ኮሚቴ (አንቀጽ 37) በቀጥታ ተጠሪ ሆነው ይሠራሉ።'
+  },
+  auditor: {
+    unitId: 'auditor',
+    articleNumber: 'አንቀጽ ሰላሳ ሰባት (37)',
+    pages: 'ገጽ 27 · 53–54',
+    title: 'የአጥቢያ ቤተ ክርስቲያን ኦዲተር ተጠሪነት፣ ተግባር፣ ገለልተኛነት እና የአገልግሎት ዘመን',
+    accountabilitySummary: 'ተጠሪነቱ በቀጥታ ለአጥቢያዪቱ ጠቅላላ ጉባኤ (37.1)',
+    committeeSizeSummary: 'የኦዲተር ኮሚቴ ብዛት ከ 2 እስከ 3 ገለልተኛ አባላት (37.2, 37.4)',
+    termLimitSummary: 'የአገልግሎት ዘመን 3 ዓመት · አስፈላጊ ሆኖ ሲገኝ ለ2ኛ ጊዜ ሊመረጥ ይችላል (37.3)',
+    defaultNotes:
+      'የአጥቢያዪቱ ኦዲተር (2–3 አባላት) በሽማግሌዎች አስመራጭነት በጠቅላላ ጉባኤ የሚመረጥ ገለልተኛ አካል ሲሆን፣ ተጠሪነቱ በቀጥታ ለጠቅላላ ጉባኤ ነው (ከሽማግሌዎች ጉባኤ ወይም ከአስተዳደርና ፋይናንስ ውጭ ገለልተኛ)። የአጥቢያዪቱን ገቢና ወጪ፣ የንብረት ምዝገባና ቆጠራ፣ የሰኔ 30 የሂሣብ መዝጋት፣ የመሪዎች ምርጫ ርክክብ እና ለበላይ መዋቅሮች በመቶኛ የሚላከውን መዋጮ በመመርመር ዓመታዊ ሪፖርቱን ለጠቅላላ ጉባኤ እና ለቀጣይ መዋቅር ያቀርባል።',
+    mandates: ELDERS_GOVERNANCE_ARTICLES.article37.clauses.map((c) => ({
+      code: c.code,
+      text: c.text
+    })),
+    relatedArticlesNote:
+      'በአንቀጽ 26.1.7 መሠረት ጸሐፊው እና ሰብሳቢው ለኦዲተር ሥራውን በአግባቡ እንዲያከናውን ሁኔታዎችን የማመቻቸት ግዴታ አለባቸው፤ በአንቀጽ 36 መሠረት የአስተዳደርና ፋይናንስ ክፍል የሂሣብ መዝገቦችንና ሰነዶችን ለምርመራ ያቀርባል።'
+  },
   office: {
     unitId: 'office',
     articleNumber: 'አንቀጽ ሃያ ስድስት (26)',
@@ -2542,14 +2640,14 @@ export const UNIT_BYLAWS_CHARTERS: Partial<Record<OrgUnitId, UnitBylawsCharterDe
   },
   admin_finance: {
     unitId: 'admin_finance',
-    articleNumber: 'አንቀጽ 36 እና አንቀጽ 37',
+    articleNumber: 'አንቀጽ 36 (እና ከአንቀጽ 37 ኦዲተር ጋር ትብብር)',
     pages: 'ገጽ 52–54',
-    title: 'የአጥቢያ ቤተ ክርስቲያን የሰው ኃብትና ንብረት አስተዳደርና ፋይናንስ (36) እና የኦዲተር ሥርዓት (37)',
-    accountabilitySummary: 'አስተዳደር/ፋይናንስ ተጠሪነቱ ለፀሐፊ (አንቀጽ 36) · ኦዲተር ተጠሪነቱ ለጠቅላላ ጉባኤ (አንቀጽ 37)',
-    committeeSizeSummary: 'የኦዲተር ኮሚቴ ብዛት ከ 2 እስከ 3 (37.4)',
-    termLimitSummary: 'የኦዲተር የአገልግሎት ዘመን 3 ዓመት · ለሁለተኛ ጊዜ ሊመረጥ ይችላል (37.3)',
+    title: 'የአጥቢያ ቤተ ክርስቲያን የሰው ኃብትና ንብረት አስተዳደርና ፋይናንስ (36)',
+    accountabilitySummary: 'ተጠሪነቱ ለፀሐፊ (አንቀጽ 36) · ሂሣብና ንብረት በገለልተኛ ኦዲተር (አንቀጽ 37) ይመረመራል',
+    committeeSizeSummary: 'የአስተዳደር፣ ሂሣብ ሹም፣ ገንዘብ ያዥ፣ ንብረት ክፍልና የሰው ኃብት (36)',
+    termLimitSummary: 'ዓመታዊ የሂሣብ መዝጊያ ሰኔ 30 (37.1.3) · ከገለልተኛ ኦዲተር (2–3 አባላት) ጋር ይቀናጃል',
     defaultNotes:
-      'በአንቀጽ 36 መሠረት የሰው ኃብትና ንብረት አስተዳደር እና የሂሣብ ሹም/ሠራተኛ ተጠሪነታቸው ለፀሐፊ ሆኖ ገንዘብ ያዥንና ሠራተኞችን ከዋናው ጽ/ቤት በሚሰጠው ሞዴል መሠረት ያስተዳድራሉ። በአንቀጽ 37 መሠረት ገለልተኛ ኦዲተር (2–3 አባላት) ተጠሪነቱ ለጠቅላላ ጉባኤ ሆኖ በየዓመቱ ሰኔ 30 ሂሣብ መዘጋቱንና ንብረት መቆጠሩን ይመረምራል።',
+      'በአንቀጽ 36 መሠረት የሰው ኃብትና ንብረት አስተዳደር እና የሂሣብ ሹም/ሠራተኛ ተጠሪነታቸው ለፀሐፊ ሆኖ ገንዘብ ያዥንና ሠራተኞችን ከዋናው ጽ/ቤት በሚሰጠው ሞዴል መሠረት ያስተዳድራሉ። ሁሉም የገንዘብ ገቢና ወጪ እና የንብረት ቆጠራ ሰኔ 30 ላይ ተዘግቶ ከጠቅላላ ጉባኤ በታች በሚገኘው ገለልተኛ ኦዲተር (አንቀጽ 37) ይመረመራል።',
     mandates: [
       {
         code: '36',
@@ -3200,7 +3298,180 @@ export const DEFAULT_ADMIN_FINANCE_PLANS: AnnualPlanItem[] = [
   }
 ];
 
+export const DEFAULT_GENERAL_ASSEMBLY_PLANS: AnnualPlanItem[] = [
+  {
+    id: 966001,
+    task: 'በየ6 ወሩ መደበኛ የአባላት ጠቅላላ ጉባኤ መጥራት (ከ15 ቀን በፊት በማሳወቅ እና ከ50%+1 ምልዓተ ጉባኤ በማሟላት — 21.2, 21.3, 21.6)',
+    unit: 'በዙር',
+    yearPlan: 2,
+    q1Plan: 0,
+    q2Plan: 1,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ጠቅላላ ጉባኤ፣ ሰብሳቢና ጸሐፊ'
+  },
+  {
+    id: 966002,
+    task: 'በሽማግሌዎች ጉባኤ ተዘጋጅቶ የቀረበውን የአጥቢያዪቱን ዓመታዊ ዕቅድና በጀት መገምገምና ማጸደቅ (20.3)',
+    unit: 'በዙር',
+    yearPlan: 1,
+    q1Plan: 1,
+    q2Plan: 0,
+    q3Plan: 0,
+    q4Plan: 0,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ጠቅላላ ጉባኤ'
+  },
+  {
+    id: 966003,
+    task: 'በየስድስት ወሩ የዕቅድና በጀት አፈጻጸም ሪፖርት መገምገም እና ውሳኔ መስጠት (20.4)',
+    unit: 'በዙር',
+    yearPlan: 2,
+    q1Plan: 0,
+    q2Plan: 1,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ጠቅላላ ጉባኤ'
+  },
+  {
+    id: 966004,
+    task: 'ከገለልተኛ ኦዲተር የሚቀርበውን ዓመታዊ የሂሣብ ምርመራና የንብረት ቆጠራ ሪፖርት መቀበልና ማጽደቅ (20.5, 37.1.4)',
+    unit: 'በዙር',
+    yearPlan: 1,
+    q1Plan: 0,
+    q2Plan: 0,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ጠቅላላ ጉባኤና ኦዲተር'
+  },
+  {
+    id: 966005,
+    task: 'የሽማግሌዎች፣ የአገልግሎት ኮሚቴዎችን እና የገለልተኛ ኦዲተር ኮሚቴ (2–3 አባላት) ምርጫ ማካሄድና ማጽደቅ (20.8, 37.2)',
+    unit: 'በዙር',
+    yearPlan: 1,
+    q1Plan: 0,
+    q2Plan: 0,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ጠቅላላ ጉባኤና አስመራጭ ኮሚቴ'
+  }
+];
+
+export const DEFAULT_AUDITOR_PLANS: AnnualPlanItem[] = [
+  {
+    id: 967001,
+    task: 'የአጥቢያዪቱን ገቢ እና ወጪ ሂሣብ ደረሰኞችና መዝገቦች በሩብ ዓመት መመርመርና ማረጋገጥ (37.1.1)',
+    unit: 'በዙር',
+    yearPlan: 4,
+    q1Plan: 1,
+    q2Plan: 1,
+    q3Plan: 1,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ገለልተኛ የኦዲተር ኮሚቴ (2–3 አባላት)'
+  },
+  {
+    id: 967002,
+    task: 'የአጥቢያዪቱን ቋሚና አላቂ ንብረት ምዝገባና ቆጠራ በአግባቡ መከናወኑን ማረጋገጥ (37.1.2)',
+    unit: 'በዙር',
+    yearPlan: 2,
+    q1Plan: 0,
+    q2Plan: 1,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ኦዲተር ኮሚቴና የንብረት ቆጠራ ክፍል'
+  },
+  {
+    id: 967003,
+    task: 'በየዓመቱ ሰኔ 30 የአጥቢያዪቱ ሂሣብ መዘጋቱን መከታተልና መቆጣጠር (37.1.3)',
+    unit: 'በዙር',
+    yearPlan: 1,
+    q1Plan: 0,
+    q2Plan: 0,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ኦዲተር ኮሚቴ'
+  },
+  {
+    id: 967004,
+    task: 'ለበላይ መዋቅሮች (ኅብረት፣ ቀጠናና ዋና ጽ/ቤት) በመቶኛ የተመደበው መዋጮ በትክክል መተላለፉን ማረጋገጥ (37.1.6)',
+    unit: 'በዙር',
+    yearPlan: 4,
+    q1Plan: 1,
+    q2Plan: 1,
+    q3Plan: 1,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ኦዲተር ኮሚቴ'
+  },
+  {
+    id: 967005,
+    task: 'ዓመታዊ የሂሣብ ምርመራ ውጤትና የንብረት ቆጠራ ሪፖርት ለጠቅላላ ጉባኤ ማቅረብ እና ለቀጣይ መዋቅር መላክ (37.1.4, 37.5)',
+    unit: 'በዙር',
+    yearPlan: 1,
+    q1Plan: 0,
+    q2Plan: 0,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ዋና ኦዲተር'
+  },
+  {
+    id: 967006,
+    task: 'በአጥቢያዪቱ የመሪዎች ምርጫ ወቅት የገንዘብ እና የንብረት ርክክብ በትክክል ማስፈጸም (37.1.5)',
+    unit: 'በዙር',
+    yearPlan: 1,
+    q1Plan: 0,
+    q2Plan: 0,
+    q3Plan: 0,
+    q4Plan: 1,
+    q1Done: 0,
+    q2Done: 0,
+    q3Done: 0,
+    q4Done: 0,
+    role: 'ኦዲተር ኮሚቴ'
+  }
+];
+
 export const UNIT_DEFAULT_PLANS_BY_ID: Partial<Record<OrgUnitId, AnnualPlanItem[]>> = {
+  general_assembly: DEFAULT_GENERAL_ASSEMBLY_PLANS,
+  auditor: DEFAULT_AUDITOR_PLANS,
   office: DEFAULT_OFFICE_PLANS,
   youth_ministry: DEFAULT_YOUTH_MINISTRY_PLANS,
   holistic_community: DEFAULT_HOLISTIC_COMMUNITY_PLANS,
@@ -3271,6 +3542,30 @@ export interface OrgUnitColorTheme {
 }
 
 export const ORG_UNIT_THEMES: Record<OrgUnitId, OrgUnitColorTheme> = {
+  general_assembly: {
+    surfaceBg: 'bg-gradient-to-r from-indigo-50 via-amber-50/70 to-white',
+    surfaceBorder: 'border-indigo-300',
+    surfaceHover: 'hover:border-amber-400',
+    iconBg: 'bg-indigo-900',
+    iconText: 'text-amber-300',
+    buttonBg: 'bg-indigo-900',
+    buttonHover: 'hover:bg-indigo-800',
+    loginHeaderBg: 'bg-gradient-to-br from-slate-950 via-indigo-950 to-amber-950',
+    ringClass: 'focus:ring-indigo-600',
+    subtleText: 'text-indigo-900'
+  },
+  auditor: {
+    surfaceBg: 'bg-gradient-to-r from-emerald-50 via-teal-50/75 to-white',
+    surfaceBorder: 'border-emerald-300',
+    surfaceHover: 'hover:border-emerald-500',
+    iconBg: 'bg-emerald-700',
+    iconText: 'text-white',
+    buttonBg: 'bg-emerald-800',
+    buttonHover: 'hover:bg-emerald-700',
+    loginHeaderBg: 'bg-gradient-to-br from-emerald-950 via-teal-900 to-slate-900',
+    ringClass: 'focus:ring-emerald-600',
+    subtleText: 'text-emerald-800'
+  },
   elders_council: {
     surfaceBg: 'bg-gradient-to-r from-amber-50 via-yellow-50/70 to-white',
     surfaceBorder: 'border-amber-300',

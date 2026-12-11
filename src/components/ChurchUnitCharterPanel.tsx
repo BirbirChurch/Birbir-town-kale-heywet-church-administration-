@@ -253,10 +253,12 @@ export const ChurchUnitCharterPanel: React.FC<ChurchUnitCharterPanelProps> = ({
                 type="button"
                 onClick={() =>
                   onOpenGovernanceConsole(
-                    unitId === 'office'
-                      ? 'secretary_desk'
-                      : unitId === 'admin_finance'
+                    unitId === 'general_assembly'
+                      ? 'assembly_council'
+                      : unitId === 'auditor' || unitId === 'admin_finance'
                       ? 'auditor_fiscal'
+                      : unitId === 'office'
+                      ? 'secretary_desk'
                       : unitId === 'spiritual_council'
                       ? 'pastoral_ordinances'
                       : 'expense_auth'
