@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { DualLiveClock } from './DualDate';
 import { ChurchLogoBadge } from './ChurchLogoBadge';
 import { TextWeightControl } from './TextWeightControl';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   currentUserRole: Role | null;
@@ -116,6 +117,8 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             <TextWeightControl variant="header" />
+
+            <PWAInstallButton variant="header" />
 
             {onOpenMoreHub && (
               <div className="flex items-center gap-1 bg-slate-800/90 border border-amber-400/35 rounded-xl p-0.5">

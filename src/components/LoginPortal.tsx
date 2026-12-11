@@ -44,6 +44,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { ChurchLogoBadge } from './ChurchLogoBadge';
 import { TextWeightControl } from './TextWeightControl';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginPortalProps {
   teachers: Teacher[];
@@ -501,6 +502,8 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               </div>
 
               <TextWeightControl variant="login" />
+
+              <PWAInstallButton variant="login" />
 
               <button
                 type="button"

@@ -29,6 +29,14 @@ async function startServer() {
           .replace(
             /ws\.send\(JSON\.stringify\(data\)\);?/,
             'if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(data));'
+          )
+          .replace(
+            /else\s+throw\s+new\s+SendBeforeConnectError\("send was called before connect"\);?/g,
+            'else return;'
+          )
+          .replace(
+            /else\s+throw\s+new\s+SendBeforeConnectError\("invoke was called before connect"\);?/g,
+            'else return;'
           );
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache');

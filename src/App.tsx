@@ -82,6 +82,7 @@ import { findActiveBrowserBlock, getCurrentBrowserInfo } from './utils/browserId
 import { useLanguage } from './context/LanguageContext';
 import { AppwriteSyncModal } from './components/AppwriteSyncModal';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 const AdminSecurityMonitorTab = lazyWithRetry(() =>
   import('./components/AdminSecurityMonitorTab').then((m) => ({
@@ -2640,6 +2641,7 @@ return (
 
 return (
     <div className="min-h-screen min-h-[100dvh] overflow-x-clip bg-gradient-to-br from-slate-50 via-sky-50/45 to-amber-50/35 text-slate-900 flex flex-col font-sans print:min-h-0 print:bg-white print:block">
+      <OfflineIndicator />
       {!currentUserRole ? (
         // CLEAN OUTSIDE LOGIN SCREEN: Nothing from dashboard/database is visible outside!
         <div className="flex-1 flex flex-col justify-center items-center py-6 sm:py-8 px-3 sm:px-4">
