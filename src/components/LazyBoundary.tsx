@@ -69,14 +69,6 @@ export function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ): ComponentType<React.ComponentProps<T>> {
   const loadWithRetry = async (): Promise<{ default: T }> => {
-    // Check for server restart / Vite deps hash rotation before loading a new lazy module
-    if (initialServerBootId) {
-      const latestBootId = await fetchCurrentServerBootId();
-      if (latestBootId && latestBootId !== initialServerBootId && triggerSafeReloadIfNotLooping()) {
-        return new Promise<{ default: T }>(() => {});
-      }
-    }
-
     const backoffMs = [250, 650, 1200];
     let lastError: unknown;
     for (let attempt = 0; attempt <= backoffMs.length; attempt++) {

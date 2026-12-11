@@ -1062,22 +1062,45 @@ const writeAppDataToAppwrite = async (payload: any): Promise<void> => {
   await upsertAppwriteDocument(DB_KEY, manifestStr, clientId);
 };
 
+const isUnresolvedManifestPayload = (obj: any): boolean =>
+  Boolean(
+    obj &&
+      typeof obj === 'object' &&
+      (obj.__bucketSnapshot === true ||
+        obj.__gzipChunkedPayload === true ||
+        obj.__chunkedPayload === true)
+  );
+
 const downloadBucketSnapshotJson = async (fileId: string, compressed?: string): Promise<any | null> => {
   if (!isAppwriteBucketConfigured() || !fileId) return null;
-  const endpoint = getEffectiveClientEndpoint();
-  const url = `${endpoint}/storage/buckets/${encodeURIComponent(
-    APPWRITE_BUCKET_ID
-  )}/files/${encodeURIComponent(fileId)}/download`;
-  const headers: Record<string, string> = {
-    'X-Appwrite-Project': APPWRITE_PROJECT_ID
+  const doFetch = async (): Promise<Response> => {
+    const endpoint = getEffectiveClientEndpoint();
+    const url = `${endpoint}/storage/buckets/${encodeURIComponent(
+      APPWRITE_BUCKET_ID
+    )}/files/${encodeURIComponent(fileId)}/download`;
+    const headers: Record<string, string> = {
+      'X-Appwrite-Project': APPWRITE_PROJECT_ID
+    };
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const cookieFallback = window.localStorage.getItem('cookieFallback');
+      if (cookieFallback) {
+        headers['X-Fallback-Cookies'] = cookieFallback;
+      }
+    }
+    return fetch(url, { headers, credentials: 'include' });
   };
-  if (typeof window !== 'undefined' && window.localStorage) {
-    const cookieFallback = window.localStorage.getItem('cookieFallback');
-    if (cookieFallback) {
-      headers['X-Fallback-Cookies'] = cookieFallback;
+
+  let resp: Response;
+  try {
+    resp = await doFetch();
+  } catch (err) {
+    if (isNetworkOrCorsError(err) && switchToSameOriginAppwriteProxy()) {
+      await ensureAppwriteSession();
+      resp = await doFetch();
+    } else {
+      throw err;
     }
   }
-  const resp = await fetch(url, { headers, credentials: 'include' });
   if (!resp.ok) return null;
   const buf = new Uint8Array(await resp.arrayBuffer());
   const text = await gunzipUint8ArrayToText(buf, compressed);
@@ -1091,11 +1114,12 @@ const downloadBucketSnapshotJson = async (fileId: string, compressed?: string): 
   return null;
 };
 
-const readChunksFromAppwrite = async (parsedMain: any): Promise<any> => {
+const readChunksFromAppwrite = async (parsedMain: any): Promise<any | null> => {
   // 1. Storage Bucket Snapshot (fast single-file read)
   if (parsedMain?.__bucketSnapshot === true && typeof parsedMain?.fileId === 'string') {
     const snap = await downloadBucketSnapshotJson(parsedMain.fileId, parsedMain.compressed).catch(() => null);
     if (snap) return snap;
+    return null;
   }
 
   // 2. Gzip+Base64 chunked DB payload
@@ -1120,6 +1144,7 @@ const readChunksFromAppwrite = async (parsedMain: any): Promise<any> => {
         // fall through
       }
     }
+    return null;
   }
 
   // 3. Reassemble universal UTF-8 byte-chunked payload if present (batched 12 at a time)
@@ -1140,9 +1165,10 @@ const readChunksFromAppwrite = async (parsedMain: any): Promise<any> => {
           return reassembled;
         }
       } catch {
-        // fall through to legacy or parsedMain
+        // fall through
       }
     }
+    return null;
   }
 
   // 4. Legacy churchMembers chunking compatibility
@@ -1334,6 +1360,9 @@ const startAppwriteSubscription = (
   };
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let lastSeenDocUpdatedAt = '';
+  let lastSeenSyncStamp = '';
+  let consecutivePollFailures = 0;
 
   const isMissingTableOrDbError = (err: unknown): boolean =>
     err instanceof AppwriteException &&
@@ -1385,6 +1414,86 @@ const startAppwriteSubscription = (
     }
   };
 
+  const getRemoteStamp = (docSnap: any, parsed: any): string => {
+    const docUpdated = typeof docSnap?.$updatedAt === 'string' ? docSnap.$updatedAt : '';
+    const fileId = typeof parsed?.fileId === 'string' ? parsed.fileId : '';
+    const ts = parsed?._syncMeta?.timestamp ? String(parsed._syncMeta.timestamp) : '';
+    return `${docUpdated}|${fileId}|${ts}`;
+  };
+
+  const markConnectedStatus = (localRef?: AppData) => {
+    currentDiagnostic = {
+      status: 'connected',
+      projectId: profile.id,
+      projectLabel: profile.label,
+      lastSyncTime: new Date().toLocaleTimeString('am-ET'),
+      totalStudentsLocal: countStudentsInData(localRef || loadStoredLocalData()),
+      errorMessage: undefined
+    };
+    onStatusChange('connected', currentDiagnostic);
+  };
+
+  const pollOnce = async () => {
+    if (disposed || activeAppwriteSyncPromise) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    try {
+      const docSnap = await fetchLatestRemoteDocument();
+      if (disposed) return;
+      consecutivePollFailures = 0;
+
+      const parsed = parseDocumentPayload(docSnap);
+      if (!parsed) {
+        if (currentDiagnostic.status !== 'connected') {
+          markConnectedStatus();
+        }
+        return;
+      }
+
+      const nextStamp = getRemoteStamp(docSnap, parsed);
+      if (nextStamp && nextStamp === lastSeenSyncStamp) {
+        if (currentDiagnostic.status !== 'connected') {
+          markConnectedStatus();
+        }
+        return;
+      }
+
+      // Skip overwriting local edits if this pointer came from our own tab session
+      if (parsed?._syncMeta?.clientId === CLIENT_SESSION_ID) {
+        lastSeenSyncStamp = nextStamp;
+        lastSeenDocUpdatedAt = String(docSnap?.$updatedAt || '');
+        markConnectedStatus();
+        return;
+      }
+
+      const fullData = await readChunksFromAppwrite(parsed).catch(() => null);
+      if (disposed) return;
+      if (fullData && !isUnresolvedManifestPayload(fullData)) {
+        lastSeenSyncStamp = nextStamp;
+        lastSeenDocUpdatedAt = String(docSnap?.$updatedAt || '');
+        handleRemoteData(fullData);
+      } else if (currentDiagnostic.status !== 'connected') {
+        markConnectedStatus();
+      }
+    } catch {
+      consecutivePollFailures += 1;
+      // Only mark offline if 2 consecutive background checks fail (avoids status flapping on transient blips)
+      if (consecutivePollFailures >= 2 && currentDiagnostic.status !== 'offline' && !disposed) {
+        currentDiagnostic = {
+          ...currentDiagnostic,
+          status: 'offline',
+          totalStudentsLocal: countStudentsInData(loadStoredLocalData())
+        };
+        onStatusChange('offline', currentDiagnostic);
+      }
+    }
+  };
+
+  const handleOnlineOrVisible = () => {
+    if (disposed) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    void pollOnce();
+  };
+
   const bootstrapAndSubscribe = async () => {
     await ensureAppwriteSession();
     if (disposed) return;
@@ -1392,19 +1501,21 @@ const startAppwriteSubscription = (
     try {
       const docSnap = await fetchLatestRemoteDocument();
       if (disposed) return;
+      consecutivePollFailures = 0;
       const parsed = parseDocumentPayload(docSnap);
       if (parsed) {
-        const fullData = await readChunksFromAppwrite(parsed).catch(() => parsed);
-        handleRemoteData(fullData);
+        const nextStamp = getRemoteStamp(docSnap, parsed);
+        const fullData = await readChunksFromAppwrite(parsed).catch(() => null);
+        if (disposed) return;
+        if (fullData && !isUnresolvedManifestPayload(fullData)) {
+          lastSeenSyncStamp = nextStamp;
+          lastSeenDocUpdatedAt = String(docSnap?.$updatedAt || '');
+          handleRemoteData(fullData);
+        } else {
+          markConnectedStatus(initialLocal);
+        }
       } else {
-        currentDiagnostic = {
-          status: 'connected',
-          projectId: profile.id,
-          projectLabel: profile.label,
-          lastSyncTime: new Date().toLocaleTimeString('am-ET'),
-          totalStudentsLocal: countStudentsInData(initialLocal)
-        };
-        onStatusChange('connected', currentDiagnostic);
+        markConnectedStatus(initialLocal);
       }
     } catch (err) {
       if (disposed) return;
@@ -1415,14 +1526,7 @@ const startAppwriteSubscription = (
             _syncMeta: { clientId: CLIENT_SESSION_ID, timestamp: Date.now() }
           });
           if (disposed) return;
-          currentDiagnostic = {
-            status: 'connected',
-            projectId: profile.id,
-            projectLabel: profile.label,
-            lastSyncTime: new Date().toLocaleTimeString('am-ET'),
-            totalStudentsLocal: countStudentsInData(initialLocal)
-          };
-          onStatusChange('connected', currentDiagnostic);
+          markConnectedStatus(initialLocal);
         } catch (seedErr) {
           if (disposed) return;
           const classified = classifyAppwriteError(seedErr);
@@ -1452,45 +1556,54 @@ const startAppwriteSubscription = (
 
     if (disposed) return;
     let realtimeActive = false;
-    try {
-      const channel = `databases.${APPWRITE_DATABASE_ID}.collections.${APPWRITE_COLLECTION_ID}.documents.${DB_KEY}`;
-      const sub = await realtime.subscribe(channel, async (event) => {
-        if (disposed) return;
-        const payloadDoc = event?.payload;
-        const parsed = parseDocumentPayload(payloadDoc);
-        if (!parsed) return;
-        try {
-          const fullData = await readChunksFromAppwrite(parsed);
-          handleRemoteData(fullData);
-        } catch {
-          handleRemoteData(parsed);
+
+    // On proxied preview/Netlify/Firebase domains, Appwrite WebSocket realtime is often blocked by origin checks
+    // and flaps in a reconnect loop. Use clean lightweight $updatedAt delta-polling instead.
+    if (!shouldPreferSameOriginProxy()) {
+      try {
+        const channel = `databases.${APPWRITE_DATABASE_ID}.collections.${APPWRITE_COLLECTION_ID}.documents.${DB_KEY}`;
+        const sub = await realtime.subscribe(channel, async (event) => {
+          if (disposed) return;
+          const payloadDoc = event?.payload;
+          const parsed = parseDocumentPayload(payloadDoc);
+          if (!parsed) return;
+          const nextStamp = getRemoteStamp(payloadDoc, parsed);
+          if (nextStamp && nextStamp === lastSeenSyncStamp) return;
+          if (parsed?._syncMeta?.clientId === CLIENT_SESSION_ID) {
+            lastSeenSyncStamp = nextStamp;
+            markConnectedStatus();
+            return;
+          }
+          try {
+            const fullData = await readChunksFromAppwrite(parsed);
+            if (fullData && !isUnresolvedManifestPayload(fullData)) {
+              lastSeenSyncStamp = nextStamp;
+              handleRemoteData(fullData);
+            }
+          } catch {
+            // keep local state untouched on transient read error
+          }
+        });
+        if (disposed) {
+          void sub.unsubscribe().catch(() => {});
+        } else {
+          activeSub = sub;
+          realtimeActive = true;
         }
-      });
-      if (disposed) {
-        void sub.unsubscribe().catch(() => {});
-      } else {
-        activeSub = sub;
-        realtimeActive = true;
+      } catch {
+        // Realtime WebSocket failures fall back safely to lightweight delta-polling
       }
-    } catch {
-      // Realtime WebSocket failures fall back safely to background polling
     }
 
     if (!realtimeActive && !disposed) {
-      pollTimer = setInterval(async () => {
-        if (disposed) return;
-        try {
-          const docSnap = await fetchLatestRemoteDocument();
-          if (disposed) return;
-          const parsed = parseDocumentPayload(docSnap);
-          if (parsed) {
-            const fullData = await readChunksFromAppwrite(parsed).catch(() => parsed);
-            handleRemoteData(fullData);
-          }
-        } catch {
-          // ignore transient poll errors
-        }
-      }, 45_000);
+      pollTimer = setInterval(() => {
+        void pollOnce();
+      }, 30_000);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleOnlineOrVisible);
+      document.addEventListener('visibilitychange', handleOnlineOrVisible);
     }
   };
 
@@ -1498,6 +1611,11 @@ const startAppwriteSubscription = (
 
   return () => {
     disposed = true;
+    void lastSeenDocUpdatedAt;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnlineOrVisible);
+      document.removeEventListener('visibilitychange', handleOnlineOrVisible);
+    }
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -1658,7 +1776,21 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
         await ensureAppwriteSession();
         await runSyncWithTimeout();
       } else {
-        throw firstErr;
+        const errCode = firstErr instanceof AppwriteException ? firstErr.code : 0;
+        const msg = (firstErr instanceof Error ? firstErr.message : String(firstErr || '')).toLowerCase();
+        const isTransient =
+          errCode === 429 ||
+          errCode >= 500 ||
+          isNetworkOrCorsError(firstErr) ||
+          msg.includes('timeout') ||
+          msg.includes('abort');
+        if (isTransient) {
+          await new Promise((r) => setTimeout(r, 1500));
+          await ensureAppwriteSession();
+          await runSyncWithTimeout();
+        } else {
+          throw firstErr;
+        }
       }
     }
 

@@ -2671,7 +2671,9 @@ async function dispatchEmailToAddresses(
   };
 }
 
-const SERVER_BOOT_ID = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+const SERVER_BOOT_ID =
+  (process.env.DEPLOY_ID || process.env.BUILD_ID || process.env.COMMIT_REF || '').trim() ||
+  `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
 export function createApiApp(): express.Express {
   const app = express();
