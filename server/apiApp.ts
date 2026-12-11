@@ -3347,34 +3347,3 @@ export function createApiApp(): express.Express {
 
   return app;
 }
-
-let cachedVercelApiApp: express.Express | null = null;
-function getVercelApiApp(): express.Express {
-  if (!cachedVercelApiApp) {
-    cachedVercelApiApp = createApiApp();
-  }
-  return cachedVercelApiApp;
-}
-
-export default function handler(req: Request, res: Response): Promise<void> {
-  if (typeof req.url === 'string') {
-    try {
-      const parsed = new URL(req.url, 'http://localhost');
-      const vpath = parsed.searchParams.get('__vpath');
-      if (vpath !== null) {
-        parsed.searchParams.delete('__vpath');
-        const cleanSub = vpath.replace(/^\/+/, '');
-        const qs = parsed.searchParams.toString();
-        req.url = cleanSub ? `/api/${cleanSub}${qs ? `?${qs}` : ''}` : `/api${qs ? `?${qs}` : ''}`;
-      }
-    } catch {
-      // preserve original req.url
-    }
-  }
-  const app = getVercelApiApp();
-  return new Promise<void>((resolve) => {
-    res.once('finish', resolve);
-    res.once('close', resolve);
-    app(req, res);
-  });
-}

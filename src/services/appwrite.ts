@@ -240,7 +240,8 @@ const shouldPreferSameOriginProxy = (): boolean => {
   return (
     host.endsWith('.run.app') ||
     host.endsWith('.web.app') ||
-    host.endsWith('.vercel.app') ||
+    host.endsWith('.netlify.app') ||
+    host.endsWith('.netlify.live') ||
     usingSameOriginProxy
   );
 };

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { createApiApp, startTelegramBotPoller } from './api/index.ts';
+import { createApiApp, startTelegramBotPoller } from './server/apiApp.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -54,10 +54,7 @@ async function startServer() {
   });
 }
 
-const isVercelRuntime = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
-if (!isVercelRuntime) {
-  startServer().catch((err) => {
-    console.error('Failed to start server:', err);
-    process.exit(1);
-  });
-}
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
