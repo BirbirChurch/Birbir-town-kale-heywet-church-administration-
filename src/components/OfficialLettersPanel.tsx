@@ -858,53 +858,56 @@ export const OfficialLettersPanel: React.FC<OfficialLettersPanelProps> = ({
   return (
     <div className="space-y-5">
       {/* Header Banner & Navigation */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 print:hidden">
-        <div>
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-lg border border-indigo-200 mb-1.5">
-            <FileText className="w-3.5 h-3.5" />
-            <span>ይፋዊ የቤተ ክርስቲያን ደብዳቤዎች ማዘጋጃ (PDF &amp; Word)</span>
-          </div>
-          <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-            የድጋፍ፣ የመሸኛ፣ የአገልግሎት ልምድ እና የምስክርነት ደብዳቤዎች
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 print:hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <FileText className="w-5 h-5 text-indigo-700 shrink-0" />
+            <span>የድጋፍ፣ የመሸኛ፣ የአገልግሎት ልምድ እና የምስክርነት ደብዳቤዎች</span>
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            ለአገልጋይ / ሚሽነሪ / አስተዳደር ሠራተኛ (በመንፈሳዊ ዘርፍ እና በአስተዳደርና ፋይናንስ) እንዲሁም ለቤተ ክርስቲያን አባል (በመንፈሳዊ ዘርፍ ወይም በስራ አስፈጻሚ ጉባኤ) ተዘጋጅቶ በሰብሳቢ ወይም ሰብሳቢ በሌለበት በመንፈሳዊ ዘርፍ መጋቢ የሚፈረም።
-          </p>
+          <span className="text-xs font-extrabold text-indigo-800 whitespace-nowrap shrink-0">
+            ይፋዊ የቤተ ክርስቲያን ደብዳቤዎች (PDF &amp; Word)
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSubView('editor')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              subView === 'editor'
-                ? 'bg-indigo-700 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            {editingLetterId ? 'ደብዳቤ አስተካክል / እይታ' : 'አዲስ ደብዳቤ አዘጋጅ'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubView('archive')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              subView === 'archive'
-                ? 'bg-indigo-700 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            የተዘጋጁ ደብዳቤዎች መዝገብ ({letters.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStartNewLetter(draft.subjectType)}
-            className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            አዲስ ቅጽ
-          </button>
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            ለአገልጋይ / ሚሽነሪ / አስተዳደር ሠራተኛ (በመንፈሳዊ ዘርፍ እና በአስተዳደርና ፋይናንስ) እንዲሁም ለቤተ ክርስቲያን አባል (በመንፈሳዊ ዘርፍ ወይም በስራ አስፈጻሚ ጉባኤ) ተዘጋጅቶ በሰብሳቢ ወይም ሰብሳቢ በሌለበት በመንፈሳዊ ዘርፍ መጋቢ የሚፈረም።
+          </p>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSubView('editor')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                subView === 'editor'
+                  ? 'bg-indigo-700 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <PenTool className="w-3.5 h-3.5 shrink-0" />
+              <span>{editingLetterId ? 'ደብዳቤ አስተካክል / እይታ' : 'አዲስ ደብዳቤ አዘጋጅ'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubView('archive')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                subView === 'archive'
+                  ? 'bg-indigo-700 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+              <span>የተዘጋጁ ደብዳቤዎች መዝገብ ({letters.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStartNewLetter(draft.subjectType)}
+              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>አዲስ ቅጽ</span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -78,6 +78,7 @@ import {
 } from '../utils/chapelPerformanceAgreement';
 import { ExportPhotoButton } from './ExportPhotoButton';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
+import { ActionMenuBar } from './CompactMenuTabBar';
 import {
   getHRCategoryLabel,
   getMissionaryScopeLabel,
@@ -846,92 +847,89 @@ export const AdminHRPanel: React.FC<AdminHRPanelProps> = ({
 
   return (
     <div className="space-y-5">
-      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-              <Users className="w-5 h-5 text-teal-700 shrink-0" />
-              <span>{t('የቤተክርስቲያኒቱ የሰው ኃይል መዝገብ', 'Church Human Resources Registry')}</span>
-            </h3>
-            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-              {t(
-                'የሙሉ ጊዜ አገልጋዮች (አንድ አገልጋይ 2 እና ከዚያ በላይ ዘርፎች ሊኖረው ይችላል) እና የአስተዳደር ሰራተኞች ከስራ ኃላፍነት ምርጫ እና ከመረጃ ቋት ስልክ ማገናኛ ጋር።',
-                'Manage Full-Time Ministers (multi-sector responsibilities supported) and Administrative Staff with role choices and master phone sync.'
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            {onOpenPayroll && (
-              <button
-                type="button"
-                onClick={onOpenPayroll}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 cursor-pointer"
-              >
-                <Calculator className="w-3.5 h-3.5" />
-                <span>{t('የደመወዝ ፔሮል ክፈት →', 'Open Payroll →')}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSyncMissionaries}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 cursor-pointer"
-              title={t('ከወንጌል አገልግሎት ሚሽነሪዎችን አምጣ እና ፕሮፋይል አዘምን', 'Sync missionaries from Evangelism Ministry')}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{t('ሚሽነሪዎችን አዘምን', 'Sync Missionaries')}</span>
-              {pendingMissionarySync.changed && (
-                <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-amber-700 text-white text-[10px] font-extrabold tabular-nums">
-                  {pendingMissionarySync.addedCount + pendingMissionarySync.updatedCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleSyncPhonesFromMaster}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{t('ከመረጃ ቋት ስልክ አስገባ', 'Sync Phones from Registry')}</span>
-              {pendingPhoneSyncCount > 0 && (
-                <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-sky-700 text-white text-[10px] font-extrabold tabular-nums">
-                  {pendingPhoneSyncCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{t('Excel አውርድ', 'Export Excel')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openReassignModal()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-indigo-700 hover:bg-indigo-600 text-white cursor-pointer"
-              title={t('የአገልጋዮችን የስራ ኃላፊነት እና ቦታ ምደባ ቀይር ወይም አቀያይር', 'Change or rotate minister assignments')}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>{t('የምደባ መቀየሪያ', 'Reassign / Rotate')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openAdd('full_time_minister')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-800 hover:bg-teal-700 text-white cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t('አዲስ አገልጋይ / ሠራተኛ ጨምር', 'Add Personnel')}</span>
-            </button>
-          </div>
+      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <Users className="w-5 h-5 text-teal-700 shrink-0" />
+            <span>{t('የቤተክርስቲያኒቱ የሰው ኃይል መዝገብ', 'Church Human Resources Registry')}</span>
+          </h3>
+          <span className="text-xs font-extrabold text-teal-800 whitespace-nowrap shrink-0">
+            {t('የሙሉ ጊዜ አገልጋዮች · የአስተዳደር ሠራተኞች', 'Full-Time Ministers · Admin Staff')}
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-600 leading-relaxed">
+          {t(
+            'የሙሉ ጊዜ አገልጋዮች (አንድ አገልጋይ 2 እና ከዚያ በላይ ዘርፎች ሊኖረው ይችላል) እና የአስተዳደር ሰራተኞች ከስራ ኃላፍነት ምርጫ እና ከመረጃ ቋት ስልክ ማገናኛ ጋር።',
+            'Manage Full-Time Ministers (multi-sector responsibilities supported) and Administrative Staff with role choices and master phone sync.'
+          )}
+        </p>
+
+        <div className="print:hidden">
+          <ActionMenuBar
+            primaryItems={[
+              {
+                id: 'add_hr',
+                label: t('አዲስ አገልጋይ / ሠራተኛ ጨምር', 'Add Personnel'),
+                icon: Plus,
+                onClick: () => openAdd('full_time_minister'),
+                buttonClass: 'bg-teal-800 hover:bg-teal-700 text-white'
+              },
+              {
+                id: 'reassign',
+                label: t('የምደባ መቀየሪያ', 'Reassign / Rotate'),
+                icon: ArrowLeftRight,
+                onClick: () => openReassignModal(),
+                buttonClass: 'bg-indigo-700 hover:bg-indigo-600 text-white',
+                title: t('የአገልጋዮችን የስራ ኃላፊነት እና ቦታ ምደባ ቀይር ወይም አቀያይር', 'Change or rotate minister assignments')
+              },
+              ...(onOpenPayroll
+                ? [
+                    {
+                      id: 'payroll',
+                      label: t('የደመወዝ ፔሮል ክፈት →', 'Open Payroll →'),
+                      icon: Calculator,
+                      onClick: onOpenPayroll,
+                      buttonClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+                    }
+                  ]
+                : []),
+              {
+                id: 'export_excel',
+                label: t('Excel አውርድ', 'Export Excel'),
+                icon: Download,
+                onClick: handleExportExcel,
+                buttonClass: 'bg-emerald-700 hover:bg-emerald-600 text-white'
+              }
+            ]}
+            menuItems={[
+              {
+                id: 'sync_missionaries',
+                label: t('ሚሽነሪዎችን አዘምን', 'Sync Missionaries'),
+                icon: Globe,
+                onClick: handleSyncMissionaries,
+                badge: pendingMissionarySync.changed
+                  ? pendingMissionarySync.addedCount + pendingMissionarySync.updatedCount
+                  : undefined,
+                title: t('ከወንጌል አገልግሎት ሚሽነሪዎችን አምጣ እና ፕሮፋይል አዘምን', 'Sync missionaries from Evangelism Ministry')
+              },
+              {
+                id: 'sync_phones',
+                label: t('ከመረጃ ቋት ስልክ አስገባ', 'Sync Phones from Registry'),
+                icon: RefreshCw,
+                onClick: handleSyncPhonesFromMaster,
+                badge: pendingPhoneSyncCount > 0 ? pendingPhoneSyncCount : undefined
+              },
+              {
+                id: 'print',
+                label: t('አትም', 'Print'),
+                icon: Printer,
+                onClick: () => window.print()
+              }
+            ]}
+            menuLabelAm="ተጨማሪ መሳሪያዎች"
+            menuLabelEn="More Tools"
+          />
         </div>
 
         {syncMessage && (
@@ -2909,9 +2907,9 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({
     <div className="space-y-5">
       <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-              <Package className="w-5 h-5 text-amber-700" />
+              <Package className="w-5 h-5 text-amber-700 shrink-0" />
               <span>{t('የቤተክርስቲያኒቱ ንብረት አስተዳደር (ቋሚና አላቂ)', 'Church Property & Asset Registry (Fixed & Consumable)')}</span>
             </h3>
             <p className="text-xs text-slate-600 mt-0.5">
@@ -2921,11 +2919,11 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({
               )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 shrink-0 print:hidden">
             <button
               type="button"
               onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               <span>{t('Excel አውርድ', 'Export Excel')}</span>
@@ -2933,7 +2931,7 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>{t('አትም', 'Print')}</span>
@@ -2941,7 +2939,7 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({
             <button
               type="button"
               onClick={() => openAdd('fixed')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-600 text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-600 text-white cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('አዲስ ንብረት ጨምር', 'Add Asset')}</span>

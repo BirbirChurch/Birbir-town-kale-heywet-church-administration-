@@ -2500,16 +2500,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               <div className="w-10 h-10 rounded-xl bg-indigo-900 text-amber-300 flex items-center justify-center shrink-0">
                 <Landmark className="w-5 h-5" />
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-extrabold text-indigo-800 uppercase tracking-wide whitespace-nowrap truncate">
-                  {t('የሁሉም የበላይ ከፍተኛ ሥልጣን አካል · አንቀጽ 20–21 (ገጽ 27–30)', 'Supreme Church Authority · Articles 20–21 (Pages 27–30)')}
-                </div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5 sm:whitespace-nowrap truncate">
+              <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 sm:whitespace-nowrap truncate">
                   {t(
                     'የአጥቢያ ቤተ ክርስቲያን የአባላት ጠቅላላ ጉባኤ — ከሽማግሌዎችና ከኦዲተር በላይ ከፍተኛው ባለሥልጣን',
                     'Local Church General Assembly — Supreme Authority Above Elders Council & Independent Auditor'
                   )}
                 </h3>
+                <span className="text-[11px] font-extrabold text-indigo-800 whitespace-nowrap shrink-0">
+                  {t('የሁሉም የበላይ ሥልጣን · አንቀጽ 20–21 (ገጽ 27–30)', 'Supreme Authority · Art. 20–21 (pp. 27–30)')}
+                </span>
               </div>
             </div>
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5 print:hidden">
@@ -2621,16 +2621,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
                 <Scale className="w-5 h-5" />
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wide whitespace-nowrap truncate">
-                  {t('ገለልተኛ የአጥቢያ ኦዲተር · ከጠቅላላ ጉባኤ በታች · አንቀጽ 37 (ገጽ 27, 53–54)', 'Independent Parish Auditor · Under General Assembly · Article 37')}
-                </div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5 sm:whitespace-nowrap truncate">
+              <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 sm:whitespace-nowrap truncate">
                   {t(
                     'የአጥቢያ ቤተ ክርስቲያን ኦዲተር ኮሚቴ (2–3 ገለልተኛ አባላት · 3 ዓመት ዘመን)',
                     'Independent Church Audit Committee (2–3 Members · 3-Year Term)'
                   )}
                 </h3>
+                <span className="text-[11px] font-extrabold text-emerald-800 whitespace-nowrap shrink-0">
+                  {t('ገለልተኛ ኦዲተር · ከጠቅላላ ጉባኤ በታች · አንቀጽ 37 (ገጽ 27, 53–54)', 'Under General Assembly · Art. 37')}
+                </span>
               </div>
             </div>
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5 print:hidden">
@@ -2962,17 +2962,20 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           {unitId === 'spiritual_council' && canManageFamilies && (
             <section className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-xs">
               <div className="px-4 sm:px-5 py-3.5 border-b border-emerald-100 bg-gradient-to-r from-emerald-50/80 via-white to-sky-50/50 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                  <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                     <Crown className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>{t('የመንፈሳዊ ዘርፍ የቤተሰብ መቆጣጠሪያ', 'Spiritual Sector Family Directory')}</span>
-                  </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
-                    {t(
-                      `የሁሉም ቤተሰቦች አባወራ እና መለያ ኮድ ዝርዝር (${spiritualFilteredFamilies.length} / ${spiritualFamiliesAll.length})`,
-                      `All Families — Heads of Household & Family IDs (${spiritualFilteredFamilies.length} / ${spiritualFamiliesAll.length})`
-                    )}
+                    <span>
+                      {t(
+                        `የሁሉም ቤተሰቦች አባወራ እና መለያ ኮድ ዝርዝር (${spiritualFilteredFamilies.length} / ${spiritualFamiliesAll.length})`,
+                        `All Families — Heads of Household & Family IDs (${spiritualFilteredFamilies.length} / ${spiritualFamiliesAll.length})`
+                      )}
+                    </span>
                   </h4>
+                  <span className="text-slate-300 hidden sm:inline" aria-hidden="true">·</span>
+                  <span className="text-xs font-extrabold text-emerald-900 whitespace-nowrap">
+                    {t('የመንፈሳዊ ዘርፍ የቤተሰብ መቆጣጠሪያ', 'Spiritual Sector Family Directory')}
+                  </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                   <div className="relative">

@@ -33,7 +33,7 @@ import {
 } from '../constants/churchStructure';
 import { useLanguage } from '../context/LanguageContext';
 import { OrgUnitId } from '../types';
-import { CompactMenuTabBar } from './CompactMenuTabBar';
+import { ActionMenuBar, CompactMenuTabBar } from './CompactMenuTabBar';
 
 interface EldersCharterPanelProps {
   currentYear: string;
@@ -218,18 +218,19 @@ export const EldersCharterPanel: React.FC<EldersCharterPanelProps> = ({
 
     return (
       <section key={sec.id} className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold ${badgeCls}`}>
-              {sec.articleNumber}
-            </span>
-            <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
-              {sec.pages}
-            </span>
+        <div className="space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h4 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+              {sec.title}
+            </h4>
+            <div className="flex items-center gap-2 text-xs font-extrabold whitespace-nowrap shrink-0">
+              <span className={accent === 'emerald' ? 'text-emerald-800' : accent === 'blue' ? 'text-blue-900' : 'text-amber-800'}>
+                {sec.articleNumber}
+              </span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="text-slate-600 font-bold">{sec.pages}</span>
+            </div>
           </div>
-          <h4 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
-            {sec.title}
-          </h4>
           {sec.intro && (
             <p className="text-xs text-slate-600 font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 leading-relaxed">
               {sec.intro}
@@ -342,90 +343,95 @@ export const EldersCharterPanel: React.FC<EldersCharterPanelProps> = ({
     <div ref={exportRef} className="space-y-5 min-w-0 max-w-full">
       {/* Header & Quick Links */}
       <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-extrabold">
-                <span>{t(`ገጽ 27 መዋቅር እና አንቀጽ 20–37`, `Page 27 & Articles 20–37`)}</span>
-              </span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0 leading-snug">
+              <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0" />
+              <span>{ELDERS_COUNCIL_CHARTER.title}</span>
+            </h3>
+            <div className="flex items-center gap-2 text-xs font-extrabold whitespace-nowrap shrink-0">
+              <span className="text-amber-800">{t('ገጽ 27 መዋቅር እና አንቀጽ 20–37', 'Page 27 & Articles 20–37')}</span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="text-slate-600 font-bold">
                 {t(`አንቀጽ ${ELDERS_COUNCIL_CHARTER.articleNumber}`, `Article ${ELDERS_COUNCIL_CHARTER.articleNumber}`)}
               </span>
             </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-start gap-2 leading-snug">
-              <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-              <span>{ELDERS_COUNCIL_CHARTER.title}</span>
-            </h3>
-            <p className="text-xs text-slate-700 mt-1.5 leading-relaxed bg-amber-50/80 border border-amber-200/80 rounded-xl px-3.5 py-2.5 font-semibold">
-              {ELDERS_COUNCIL_CHARTER.accountability}
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
-            <ExportPhotoButton
-              targetRef={exportRef}
-              fileName={`የሽማግሌዎች_ጉባኤ_ተጠሪነትና_ተግባር_${currentYear}`}
-              variant="secondary"
-              compact
+          <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-extrabold text-amber-950 shrink-0">
+              {t('ተጠሪነት፦', 'Accountability:')}
+            </span>
+            <span>{ELDERS_COUNCIL_CHARTER.accountability}</span>
+          </div>
+
+          <div className="print:hidden">
+            <ActionMenuBar
+              primaryItems={[
+                {
+                  id: 'print',
+                  label: t('አትም', 'Print'),
+                  icon: Printer,
+                  onClick: () => window.print(),
+                  buttonClass: 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                },
+                {
+                  id: 'members',
+                  label: t(`አባላት (${membersCount})`, `Members (${membersCount})`),
+                  icon: Users,
+                  onClick: () => onNavigateTab('members'),
+                  buttonClass: 'bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200'
+                },
+                {
+                  id: 'executive_reports',
+                  label: t('የሁሉም ገጽ ሪፖርት', 'Executive Report'),
+                  icon: FileSpreadsheet,
+                  onClick: () => onNavigateTab('executive_reports'),
+                  buttonClass: 'bg-slate-900 hover:bg-slate-800 text-amber-300'
+                },
+                ...(onOpenGovernanceConsole
+                  ? [
+                      {
+                        id: 'execute_governance',
+                        label: t('መዋቅራዊ ስልጣኖችን አስፈጽም →', 'Execute Governance →'),
+                        icon: ShieldCheck,
+                        onClick: () => onOpenGovernanceConsole('assembly_council'),
+                        buttonClass: 'bg-amber-700 hover:bg-amber-600 text-white'
+                      }
+                    ]
+                  : [])
+              ]}
+              menuItems={[
+                {
+                  id: 'leaders',
+                  label: t(`መሪዎች (${leadersCount})`, `Leaders (${leadersCount})`),
+                  icon: UserCheck,
+                  onClick: () => onNavigateTab('leaders')
+                },
+                {
+                  id: 'activities',
+                  label: t(`ተግባራት (${activitiesCount})`, `Activities (${activitiesCount})`),
+                  icon: ClipboardList,
+                  onClick: () => onNavigateTab('activities')
+                },
+                {
+                  id: 'plans',
+                  label: t(`ዕቅድና ክንውን (${plansCount})`, `Plans (${plansCount})`),
+                  icon: Target,
+                  onClick: () => onNavigateTab('plans')
+                }
+              ]}
+              menuLabelAm="ተጨማሪ ክፍሎች"
+              menuLabelEn="More Sections"
+              trailingNode={
+                <ExportPhotoButton
+                  targetRef={exportRef}
+                  fileName={`የሽማግሌዎች_ጉባኤ_ተጠሪነትና_ተግባር_${currentYear}`}
+                  variant="secondary"
+                  compact
+                />
+              }
             />
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('members')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>{t(`አባላት (${membersCount})`, `Members (${membersCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('leaders')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>{t(`መሪዎች (${leadersCount})`, `Leaders (${leadersCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('activities')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>{t(`ተግባራት (${activitiesCount})`, `Activities (${activitiesCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('plans')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Target className="w-3.5 h-3.5" />
-              <span>{t(`ዕቅድና ክንውን (${plansCount})`, `Plans (${plansCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('executive_reports')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-amber-300 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>{t('የሁሉም ገጽ ሪፖርት', 'Executive Report')}</span>
-            </button>
-            {onOpenGovernanceConsole && (
-              <button
-                type="button"
-                onClick={() => onOpenGovernanceConsole('assembly_council')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-600 text-white cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{t('መዋቅራዊ ስልጣኖችን አስፈጽም →', 'Execute Governance →')}</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -776,18 +782,16 @@ export const EldersCharterPanel: React.FC<EldersCharterPanelProps> = ({
       {/* VIEW 2: Page 27 Official Church Structure Organogram */}
       {sectionView === 'structure27' && (
         <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="inline-block px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-extrabold mb-1">
-                {t('ገጽ 27 · ኦፊሴላዊ መዋቅር', 'Page 27 · Official Structure')}
-              </span>
-              <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
-                {t(
-                  'የኢትዮጵያ ቃለ ሕይወት ቤተ ክርስቲያን የአጥቢያ ቤተ ክርስቲያን መዋቅር',
-                  'EKHC Local Church Organizational Structure'
-                )}
-              </h4>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
+              {t(
+                'የኢትዮጵያ ቃለ ሕይወት ቤተ ክርስቲያን የአጥቢያ ቤተ ክርስቲያን መዋቅር',
+                'EKHC Local Church Organizational Structure'
+              )}
+            </h4>
+            <span className="text-xs font-extrabold text-amber-800 whitespace-nowrap shrink-0">
+              {t('ገጽ 27 · ኦፊሴላዊ መዋቅር', 'Page 27 · Official Structure')}
+            </span>
           </div>
 
           {renderStructureNode(PAGE_27_CHURCH_STRUCTURE_TREE, 0)}

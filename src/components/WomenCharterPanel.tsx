@@ -20,6 +20,7 @@ import {
 } from '../constants/churchStructure';
 import { useLanguage } from '../context/LanguageContext';
 import { SectorUsageGuideEmbed } from './SectorUsageGuideEmbed';
+import { ActionMenuBar } from './CompactMenuTabBar';
 
 interface WomenCharterPanelProps {
   currentYear: string;
@@ -78,12 +79,9 @@ export const WomenCharterPanel: React.FC<WomenCharterPanelProps> = ({
     <div ref={charterExportRef} className="space-y-5">
       {/* Header & Quick Navigation */}
       <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-pink-100 text-pink-900 text-[11px] font-extrabold mb-1.5">
-              <span>{t('አንቀጽ 28–29 (ገጽ 42–44)', 'Articles 28–29 (pp. 42–44)')}</span>
-            </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
               <ShieldCheck className="w-5 h-5 text-pink-700 shrink-0" />
               <span>
                 {t(
@@ -92,69 +90,75 @@ export const WomenCharterPanel: React.FC<WomenCharterPanelProps> = ({
                 )}
               </span>
             </h3>
-            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-              {t(
-                `የ${currentYear} ዓ/ም የሴቶች አገልግሎት አጠቃላይ መዋቅር፣ የሥራ አስፈጻሚ ኮሚቴ (3–7 አባላት)፣ የሙሉ ጊዜ አስተባባሪ እና የውስጣዊ ደንብ ማስተዳደሪያ።`,
-                `Women Ministry governance structure (${currentYear}), executive committee (3–7 members), full-time coordinator, and internal bylaws.`
-              )}
-            </p>
+            <span className="text-xs font-extrabold text-pink-900 whitespace-nowrap shrink-0">
+              {t('አንቀጽ 28–29 · ገጽ 42–44', 'Articles 28–29 · pp. 42–44')}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <ExportPhotoButton
-              targetRef={charterExportRef}
-              fileName={`የሴቶች_አገልግሎት_አወቃቀርና_ደንብ_${currentYear}`}
-              variant="secondary"
-              compact
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {t(
+              `የ${currentYear} ዓ/ም የሴቶች አገልግሎት አጠቃላይ መዋቅር፣ የሥራ አስፈጻሚ ኮሚቴ (3–7 አባላት)፣ የሙሉ ጊዜ አስተባባሪ እና የውስጣዊ ደንብ ማስተዳደሪያ።`,
+              `Women Ministry governance structure (${currentYear}), executive committee (3–7 members), full-time coordinator, and internal bylaws.`
+            )}
+          </p>
+
+          <div className="print:hidden">
+            <ActionMenuBar
+              primaryItems={[
+                {
+                  id: 'print',
+                  label: t('አትም', 'Print'),
+                  icon: Printer,
+                  onClick: () => window.print(),
+                  buttonClass: 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                },
+                {
+                  id: 'members',
+                  label: t(`ጠቅላላ ጉባኤ (${membersCount})`, `Assembly (${membersCount})`),
+                  icon: Users,
+                  onClick: () => onNavigateTab('members'),
+                  buttonClass: 'bg-pink-50 hover:bg-pink-100 text-pink-900 border border-pink-200'
+                },
+                {
+                  id: 'leaders',
+                  label: t(`ሥራ አስፈጻሚ (${leadersCount})`, `Committee (${leadersCount})`),
+                  icon: UserCheck,
+                  onClick: () => onNavigateTab('leaders'),
+                  buttonClass: 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                },
+                {
+                  id: 'send_to_spiritual',
+                  label: t('ሪፖርት ላክ', 'Send Report'),
+                  icon: Send,
+                  onClick: () => onNavigateTab('send_to_spiritual'),
+                  buttonClass: 'bg-pink-700 hover:bg-pink-600 text-white'
+                }
+              ]}
+              menuItems={[
+                {
+                  id: 'plans',
+                  label: t(`እቅድና ክንውን (${plansCount})`, `Plans (${plansCount})`),
+                  icon: Target,
+                  onClick: () => onNavigateTab('plans')
+                },
+                {
+                  id: 'finances',
+                  label: t('በጀትና ሂሳብ', 'Budget'),
+                  icon: Wallet,
+                  onClick: () => onNavigateTab('finances')
+                }
+              ]}
+              menuLabelAm="ተጨማሪ ክፍሎች"
+              menuLabelEn="More Sections"
+              trailingNode={
+                <ExportPhotoButton
+                  targetRef={charterExportRef}
+                  fileName={`የሴቶች_አገልግሎት_አወቃቀርና_ደንብ_${currentYear}`}
+                  variant="secondary"
+                  compact
+                />
+              }
             />
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('members')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-pink-50 hover:bg-pink-100 text-pink-900 border border-pink-200 cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>{t(`ጠቅላላ ጉባኤ (${membersCount})`, `Assembly (${membersCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('leaders')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>{t(`ሥራ አስፈጻሚ (${leadersCount})`, `Committee (${leadersCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('plans')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Target className="w-3.5 h-3.5" />
-              <span>{t(`እቅድና ክንውን (${plansCount})`, `Plans (${plansCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('finances')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Wallet className="w-3.5 h-3.5" />
-              <span>{t('በጀትና ሂሳብ', 'Budget')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('send_to_spiritual')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-pink-700 hover:bg-pink-600 text-white cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{t('ሪፖርት ላክ', 'Send Report')}</span>
-            </button>
           </div>
         </div>
 

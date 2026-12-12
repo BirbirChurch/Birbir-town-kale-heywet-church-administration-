@@ -278,43 +278,47 @@ export const ChildrenCharterAndProgramsPanel: React.FC<ChildrenCharterAndProgram
     <div ref={childrenPanelExportRef} className="space-y-5">
       {/* Header & View Switcher */}
       <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-cyan-100 text-cyan-900 text-[11px] font-extrabold mb-1">
-              <span>{t('አንቀጽ 32–33 (ገጽ 46–49)', 'Articles 32–33 (pp. 46–49)')}</span>
-            </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
               <Layers className="w-5 h-5 text-cyan-700 shrink-0" />
               <span>{t('የልጆች አገልግሎት ፕሮግራሞች፣ በጀት እና አወቃቀር', 'Children Ministry Programs, Budget & Governance')}</span>
             </h3>
-            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+            <span className="text-xs font-extrabold text-cyan-900 whitespace-nowrap shrink-0">
+              {t('አንቀጽ 32–33 · ገጽ 46–49', 'Articles 32–33 · pp. 46–49')}
+            </span>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <p className="text-xs text-slate-600 leading-relaxed">
               {t(
                 'የመነቃቂያና የማስተማሪያ ፕሮግራሞች፣ የወንጌል ምስክርነት፣ የርኁራኄ ልምምድ፣ የምስጋናና የአንድነት ቀን፣ የክህሎት ማዳበሪያ፣ የገቢ ማሰባሰቢያ በጀት እና የአገልግሎቱ ውስጣዊ ደንብ።',
                 'Manage outreach & recreation programs, thanksgiving & unity day, benevolence, skills, training, fundraising/budget, and internal bylaws.'
               )}
             </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{t('Excel አውርድ', 'Export Excel')}</span>
-            </button>
-            <ExportPhotoButton
-              targetRef={childrenPanelExportRef}
-              fileName={`የልጆች_አገልግሎት_መርኃግብር_${currentYear}`}
-            />
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 shrink-0 print:hidden">
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{t('Excel አውርድ', 'Export Excel')}</span>
+              </button>
+              <ExportPhotoButton
+                targetRef={childrenPanelExportRef}
+                fileName={`የልጆች_አገልግሎት_መርኃግብር_${currentYear}`}
+                compact
+              />
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{t('አትም', 'Print')}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -345,35 +349,35 @@ export const ChildrenCharterAndProgramsPanel: React.FC<ChildrenCharterAndProgram
         </div>
 
         {/* Sub-Tabs */}
-        <div className="mt-4 flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-fit print:hidden">
+        <div className="mt-4 flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-fit overflow-x-auto print:hidden">
           <button
             type="button"
             onClick={() => setInnerView('programs')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0 ${
               innerView === 'programs' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-700" />
+            <Sparkles className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
             <span>{t('ፕሮግራሞችና ልዩ ተግባራት', 'Programs & Activities')} ({activities.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setInnerView('finance')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0 ${
               innerView === 'finance' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
             }`}
           >
-            <Coins className="w-3.5 h-3.5 text-emerald-700" />
+            <Coins className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
             <span>{t('በጀት እና የገቢ ማሰባሰቢያ', 'Budget & Fundraising')} ({finances.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setInnerView('structure')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0 ${
               innerView === 'structure' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-blue-800" />
+            <ShieldCheck className="w-3.5 h-3.5 text-blue-800 shrink-0" />
             <span>{t('አወቃቀር፣ ተጠሪነት እና ውስጣዊ ደንብ', 'Structure, Charter & Bylaws')}</span>
           </button>
         </div>

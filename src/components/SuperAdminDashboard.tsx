@@ -712,17 +712,21 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       {/* Complete Local Church Constitution Card for Super Admin */}
       {onOpenGuidelinesFolder && (
         <section className="bg-gradient-to-r from-amber-50 via-white to-blue-50 border border-amber-200 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
-              <FolderOpen className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>{t('የአጥቢያ ቤተ ክርስቲያን ሙሉ መተዳደሪያ ደንብ (የሁሉም ዘርፎች)', 'Complete Local Church Constitution & Bylaws (All Sectors)')}</span>
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
+                <FolderOpen className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  {t(
+                    'የአንቀጽ 20–37፣ የገጽ 27 መዋቅር እና የ18ቱም ዘርፎች ሙሉ መተዳደሪያ ደንብ ማህደር',
+                    'Articles 20–37, Page 27 Hierarchy & All 18 Sectors Bylaws Folder'
+                  )}
+                </span>
+              </h3>
+              <span className="text-xs font-extrabold text-amber-900 whitespace-nowrap">
+                · {t('የሁሉም ዘርፎች ሙሉ መተዳደሪያ ደንብ', 'All Sectors Constitution')}
+              </span>
             </div>
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-              {t(
-                'የአንቀጽ 20–37፣ የገጽ 27 መዋቅር እና የ18ቱም ዘርፎች ሙሉ መተዳደሪያ ደንብ ማህደር',
-                'Articles 20–37, Page 27 Hierarchy & All 18 Sectors Bylaws Folder'
-              )}
-            </h3>
             <p className="text-xs text-slate-700 leading-relaxed max-w-3xl">
               {t(
                 'ሁሉንም የአጥቢያ ቤተ ክርስቲያን መተዳደሪያ ደንብ አንቀጾች እና የየዘርፉን ተጠሪነት፣ ተግባራት፣ ውስጣዊ ደንቦች እና የአጠቃቀም መመሪያዎች በአንድ ቦታ ያንብቡ፣ ይፈልጉ ወይም ያትሙ።',
@@ -733,7 +737,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <button
             type="button"
             onClick={onOpenGuidelinesFolder}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-amber-300 transition cursor-pointer shrink-0 self-start md:self-center shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-amber-300 transition cursor-pointer shrink-0 self-start md:self-center shadow-xs whitespace-nowrap"
           >
             <FolderOpen className="w-4 h-4" />
             <span>{t('ሙሉ መተዳደሪያ ደንቡን ክፈት →', 'Open Full Constitution →')}</span>
@@ -745,18 +749,22 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       {onOpenFamilyDirectory && (
         <section className="bg-white border border-emerald-200 rounded-2xl overflow-hidden shadow-xs">
           <div className="px-5 py-4 border-b border-emerald-100 bg-gradient-to-r from-emerald-50/80 via-white to-blue-50/50 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
-                <Crown className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>{t('የዋና አዲሚን የቤተሰብ መቆጣጠሪያ', 'Super Admin Family Directory')}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    {t(
+                      `የሁሉም ቤተሰቦች አባወራ እና የቤተሰብ መለያ ኮድ ዝርዝር (${filteredQuickFamilies.length} / ${allFamilies.length})`,
+                      `All Families — Heads of Household & Family IDs (${filteredQuickFamilies.length} / ${allFamilies.length})`
+                    )}
+                  </span>
+                </h3>
+                <span className="text-xs font-extrabold text-emerald-900 whitespace-nowrap">
+                  · {t('የዋና አዲሚን የቤተሰብ መቆጣጠሪያ', 'Super Admin Family Directory')}
+                </span>
               </div>
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                {t(
-                  `የሁሉም ቤተሰቦች አባወራ እና የቤተሰብ መለያ ኮድ ዝርዝር (${filteredQuickFamilies.length} / ${allFamilies.length})`,
-                  `All Families — Heads of Household & Family IDs (${filteredQuickFamilies.length} / ${allFamilies.length})`
-                )}
-              </h3>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-600 mt-0.5">
                 {t(
                   'ማንኛውንም ቤተሰብ በመለያ ኮዱ በመግባት የቤተሰቡን መረጃ ማየት፣ ማስተካከል፣ ማረም (Edit) እና ማጥፋት ይችላሉ።',
                   'Enter any family by its ID code to view, adjust, correct, edit, or delete its household records.'

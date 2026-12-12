@@ -1519,19 +1519,11 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
   return (
     <div className="space-y-5">
       {/* Header + 3-Way Form Mode Switch + Word / PDF / Excel Export Bar */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-200 mb-1.5">
-              <Wallet className="w-3.5 h-3.5" />
-              <span>
-                {t(
-                  `የወንጌል አገልግሎት — የአባላት ተሳትፎ ክፍያ ሰንጠረዥ (${currentYear} ዓ/ም)`,
-                  `Evangelism Member Contribution Table (${currentYear})`
-                )}
-              </span>
-            </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+      <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
+            <span>
               {blankMode === 'full_blank'
                 ? t(
                     `ስም መጻፊያ ቦታ ባዶ የሆነ ሙሉ ቅጽ (${unifiedRows.length} ባዶ ረድፎች — ሐምሌ እስከ ሰኔ)`,
@@ -1541,22 +1533,31 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
                     `በቤተክርስቲያን ባሉት አባላት ቁጥር (${unifiedRows.length} አባላት) የተዘጋጀ ሰንጠረዥና ባዶ ቅጽ`,
                     `Full-Church Contribution Collection Table & Blank Forms (${unifiedRows.length} Members)`
                   )}
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {t(
-                'በማንኛውም ባዶ ስም መጻፊያ ሳጥን ላይ ሲጫኑ ወይም ሲጽፉ ከቤተክርስቲያን መረጃ ቋት ስሞችን እያመጣ ያስመርጣል። ሙሉውን በWord፣ PDF እና Excel ማውረድ ይችላሉ።',
-                'Click or type inside any blank name box to browse and select members directly from the Church Master Registry. Download in Word, PDF, and Excel.'
-              )}
-            </p>
-          </div>
+            </span>
+          </h3>
+          <span className="text-xs font-extrabold text-emerald-800 whitespace-nowrap shrink-0">
+            {t(
+              `የወንጌል አገልግሎት · የአባላት ተሳትፎ ክፍያ (${currentYear} ዓ/ም)`,
+              `Evangelism Contribution Table (${currentYear})`
+            )}
+          </span>
+        </div>
 
-          <div className="flex flex-col items-start xl:items-end gap-2 print:hidden shrink-0">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <p className="text-xs text-slate-500 leading-relaxed">
+            {t(
+              'በማንኛውም ባዶ ስም መጻፊያ ሳጥን ላይ ሲጫኑ ወይም ሲጽፉ ከቤተክርስቲያን መረጃ ቋት ስሞችን እያመጣ ያስመርጣል። ሙሉውን በWord፣ PDF እና Excel ማውረድ ይችላሉ።',
+              'Click or type inside any blank name box to browse and select members directly from the Church Master Registry. Download in Word, PDF, and Excel.'
+            )}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2 print:hidden shrink-0">
             {/* 3-Way Form Mode Switch */}
-            <div className="inline-flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-[11px] font-extrabold gap-1">
+            <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-[11px] font-extrabold gap-1 overflow-x-auto max-w-full">
               <button
                 type="button"
                 onClick={() => setBlankMode('none')}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   blankMode === 'none'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1567,7 +1568,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
               <button
                 type="button"
                 onClick={() => setBlankMode('amounts_only')}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   blankMode === 'amounts_only'
                     ? 'bg-emerald-700 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1578,7 +1579,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
               <button
                 type="button"
                 onClick={() => setBlankMode('full_blank')}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   blankMode === 'full_blank'
                     ? 'bg-indigo-700 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1591,7 +1592,7 @@ export const EvangelismPaymentCollectionPanel: React.FC<EvangelismPaymentCollect
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => handleExportWord()}

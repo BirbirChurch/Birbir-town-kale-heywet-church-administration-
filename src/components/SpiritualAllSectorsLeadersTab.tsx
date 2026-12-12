@@ -39,6 +39,7 @@ import { ExportPhotoButton } from './ExportPhotoButton';
 import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { stripEthiopianHonorificTitles } from '../utils/hrMemberMatcher';
+import { ActionMenuBar } from './CompactMenuTabBar';
 
 interface SpiritualAllSectorsLeadersTabProps {
   currentYear: string;
@@ -502,64 +503,72 @@ export const SpiritualAllSectorsLeadersTab: React.FC<SpiritualAllSectorsLeadersT
       )}
 
       {/* Header Banner */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-              <UserCheck className="w-5 h-5 text-sky-800 shrink-0" />
-              <span>
-                {t(
-                  'የእያንዳንዱ ዘርፍ መሪዎች መረጃ ማዕከል (በመንፈሳዊ ዘርፍ ገጽ)',
-                  'All Sectors Leaders Directory (Spiritual Council Hub)'
-                )}
-              </span>
-            </h3>
-            <p className="text-xs text-slate-600">
+      <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <UserCheck className="w-5 h-5 text-sky-800 shrink-0" />
+            <span>
               {t(
-                'በሁሉም ዘርፎች እና በ10ሩ ቻፕሎች የተመዘገቡ መሪዎችን በአንድ ማዕከል ይመልከቱ፣ አዲስ መሪ ይጨምሩ ወይም በየዘመናቱ መዝገብ ያስቀምጡ።',
-                'View, manage, and archive active leaders across every church sector and all 10 chapels from the Spiritual Council workspace.'
+                'የእያንዳንዱ ዘርፍ መሪዎች መረጃ ማዕከል (በመንፈሳዊ ዘርፍ ገጽ)',
+                'All Sectors Leaders Directory (Spiritual Council Hub)'
               )}
-            </p>
-          </div>
+            </span>
+          </h3>
+          <span className="text-xs font-extrabold text-sky-900 whitespace-nowrap shrink-0">
+            {t(`18 ዘርፎች እና 10 ቻፕሎች · ${currentYear} ዓ/ም`, `18 Sectors & 10 Chapels · ${currentYear}`)}
+          </span>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <button
-              type="button"
-              onClick={() => setShowBulkArchiveBar((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 transition cursor-pointer"
-            >
-              <History className="w-3.5 h-3.5 text-amber-700" />
-              <span>{t('ወደ የዘመናቱ መዝገብ አስተላልፍ', 'Archive Current Year')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 transition cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Excel</span>
-            </button>
-            <ExportPhotoButton
-              targetRef={allSectorsExportRef}
-              fileName={`የሁሉም_ዘርፎች_መሪዎች_${currentYear}`}
-            />
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 transition cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openAddModal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-sky-800 hover:bg-sky-700 text-white transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t('ለዘርፍ መሪ ጨምር', 'Add Sector Leader')}</span>
-            </button>
-          </div>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          {t(
+            'በሁሉም ዘርፎች እና በ10ሩ ቻፕሎች የተመዘገቡ መሪዎችን በአንድ ማዕከል ይመልከቱ፣ አዲስ መሪ ይጨምሩ ወይም በየዘመናቱ መዝገብ ያስቀምጡ።',
+            'View, manage, and archive active leaders across every church sector and all 10 chapels from the Spiritual Council workspace.'
+          )}
+        </p>
+
+        <div className="print:hidden">
+          <ActionMenuBar
+            primaryItems={[
+              {
+                id: 'add_leader',
+                label: t('ለዘርፍ መሪ ጨምር', 'Add Sector Leader'),
+                icon: Plus,
+                onClick: () => openAddModal(),
+                buttonClass: 'bg-sky-800 hover:bg-sky-700 text-white'
+              },
+              {
+                id: 'archive_snapshot',
+                label: t('ወደ የዘመናቱ መዝገብ አስተላልፍ', 'Archive Current Year'),
+                icon: History,
+                onClick: () => setShowBulkArchiveBar((v) => !v),
+                buttonClass: 'bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300'
+              },
+              {
+                id: 'excel',
+                label: 'Excel',
+                icon: Download,
+                onClick: handleExportExcel,
+                buttonClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+              }
+            ]}
+            menuItems={[
+              {
+                id: 'print',
+                label: t('አትም', 'Print'),
+                icon: Printer,
+                onClick: () => window.print()
+              }
+            ]}
+            menuLabelAm="ተጨማሪ"
+            menuLabelEn="More"
+            trailingNode={
+              <ExportPhotoButton
+                targetRef={allSectorsExportRef}
+                fileName={`የሁሉም_ዘርፎች_መሪዎች_${currentYear}`}
+                compact
+              />
+            }
+          />
         </div>
 
         {/* Optional Bulk Snapshot Bar */}

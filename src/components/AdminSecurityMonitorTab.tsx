@@ -397,14 +397,16 @@ export const AdminSecurityMonitorTab: React.FC<AdminSecurityMonitorTabProps> = (
       {/* Header Banner */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-rose-800">
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              <span>{t('የደህንነት ቁጥጥር እና የብራውዘር እገዳ', 'Security Monitor & Browser Access Control')}</span>
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-rose-700 shrink-0" />
+                <span>{t('የተሳሳተ የመግቢያ ሙከራዎች እና የብራውዘር ፈቃድ መቆጣጠሪያ', 'Failed Login Audit & Browser Block/Allow Control')}</span>
+              </h2>
+              <span className="text-xs font-extrabold text-rose-800 whitespace-nowrap">
+                · {t('የደህንነት ቁጥጥር', 'Security Monitor')}
+              </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              {t('የተሳሳተ የመግቢያ ሙከራዎች እና የብራውዘር ፈቃድ መቆጣጠሪያ', 'Failed Login Audit & Browser Block/Allow Control')}
-            </h2>
             <p className="text-xs text-slate-600 max-w-3xl">
               {t(
                 'የተሳሳተ ቁልፍ (PIN) ያስገባ ማን እንደሆነ፣ የትኛውን ክፍል/አገልግሎት ለመግባት እንደሞከረ፣ ከየትኛው ብራውዘርና ስልክ/ኮምፒውተር እንደሆነ ይመልከቱ፤ እንዳይገባ ማገድ (Block) ወይም መልሶ መፍቀድ (Allow) ይችላሉ።',

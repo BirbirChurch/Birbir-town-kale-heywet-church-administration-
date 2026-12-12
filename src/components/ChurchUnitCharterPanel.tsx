@@ -26,6 +26,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { OrgUnitId } from '../types';
 import { ExportPhotoButton } from './ExportPhotoButton';
 import { SectorUsageGuideEmbed } from './SectorUsageGuideEmbed';
+import { ActionMenuBar } from './CompactMenuTabBar';
 
 interface ChurchUnitCharterPanelProps {
   unitId: OrgUnitId;
@@ -171,116 +172,118 @@ export const ChurchUnitCharterPanel: React.FC<ChurchUnitCharterPanelProps> = ({
   return (
     <div ref={exportRef} className="space-y-5 min-w-0 max-w-full">
       {/* Header & Quick Navigation */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-900 text-[11px] font-extrabold">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{charter.articleNumber}</span>
-              </span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
-                {charter.pages}
-              </span>
-            </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
-              {charter.title}
-            </h3>
-            <p className="text-xs text-slate-700 mt-2 leading-relaxed bg-blue-50/80 border border-blue-200/80 rounded-xl px-3.5 py-2.5 font-semibold">
-              {charter.accountabilitySummary}
-            </p>
+      <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0 leading-snug">
+            <ShieldCheck className="w-5 h-5 text-blue-800 shrink-0" />
+            <span>{charter.title}</span>
+          </h3>
+          <div className="flex items-center gap-2 text-xs font-extrabold whitespace-nowrap shrink-0">
+            <span className="text-blue-900">{charter.articleNumber}</span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="text-slate-600 font-bold">{charter.pages}</span>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
-            <ExportPhotoButton
-              targetRef={exportRef}
-              fileName={`${unitId}_ተጠሪነትና_ተግባር_${currentYear}`}
-              variant="secondary"
-              compact
-            />
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t('አትም', 'Print')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('leaders')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 cursor-pointer"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>{t(`መሪዎች (${leadersCount})`, `Leaders (${leadersCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('members')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>{t(`አባላት (${membersCount})`, `Members (${membersCount})`)}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('activities')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>{t(`ተግባራት (${activitiesCount})`, `Activities (${activitiesCount})`)}</span>
-            </button>
-            {supportsFinance && (
-              <button
-                type="button"
-                onClick={() => onNavigateTab('finances')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-              >
-                <Wallet className="w-3.5 h-3.5" />
-                <span>{t('ፋይናንስ', 'Finance')}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onNavigateTab('plans')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
-            >
-              <Target className="w-3.5 h-3.5" />
-              <span>{t(`ዕቅድ (${plansCount})`, `Plans (${plansCount})`)}</span>
-            </button>
-            {onOpenGovernanceConsole && (
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenGovernanceConsole(
-                    unitId === 'general_assembly'
-                      ? 'assembly_council'
-                      : unitId === 'auditor' || unitId === 'admin_finance'
-                      ? 'auditor_fiscal'
-                      : unitId === 'office'
-                      ? 'secretary_desk'
-                      : unitId === 'spiritual_council'
-                      ? 'pastoral_ordinances'
-                      : 'expense_auth'
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{t('መመሪያውን ተግባራዊ አድርግ →', 'Execute Mandate →')}</span>
-              </button>
-            )}
-            {onOpenAuthoritySubmit && (
-              <button
-                type="button"
-                onClick={onOpenAuthoritySubmit}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-600 text-white cursor-pointer"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-                <span>{t('ለሽማግሌዎች / ሰብሳቢ አቅርብ', 'Submit to Authority')}</span>
-              </button>
-            )}
-          </div>
+        <div className="bg-blue-50/75 border border-blue-200/80 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="font-extrabold text-blue-950 shrink-0">
+            {t('ተጠሪነት፦', 'Accountability:')}
+          </span>
+          <span>{charter.accountabilitySummary}</span>
+        </div>
+
+        <div className="pt-1 print:hidden">
+          <ActionMenuBar
+            primaryItems={[
+              {
+                id: 'print',
+                label: t('አትም', 'Print'),
+                icon: Printer,
+                onClick: () => window.print(),
+                buttonClass: 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+              },
+              {
+                id: 'leaders',
+                label: t(`መሪዎች (${leadersCount})`, `Leaders (${leadersCount})`),
+                icon: UserCheck,
+                onClick: () => onNavigateTab('leaders'),
+                buttonClass: 'bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200'
+              },
+              {
+                id: 'plans',
+                label: t(`ዕቅድ (${plansCount})`, `Plans (${plansCount})`),
+                icon: Target,
+                onClick: () => onNavigateTab('plans'),
+                buttonClass: 'bg-slate-900 hover:bg-slate-800 text-white'
+              },
+              ...(onOpenGovernanceConsole
+                ? [
+                    {
+                      id: 'execute',
+                      label: t('መመሪያውን ተግባራዊ አድርግ →', 'Execute Mandate →'),
+                      icon: ShieldCheck,
+                      onClick: () =>
+                        onOpenGovernanceConsole(
+                          unitId === 'general_assembly'
+                            ? 'assembly_council'
+                            : unitId === 'auditor' || unitId === 'admin_finance'
+                            ? 'auditor_fiscal'
+                            : unitId === 'office'
+                            ? 'secretary_desk'
+                            : unitId === 'spiritual_council'
+                            ? 'pastoral_ordinances'
+                            : 'expense_auth'
+                        ),
+                      buttonClass: 'bg-blue-900 hover:bg-blue-800 text-white'
+                    }
+                  ]
+                : [])
+            ]}
+            menuItems={[
+              {
+                id: 'members',
+                label: t(`አባላት (${membersCount})`, `Members (${membersCount})`),
+                icon: Users,
+                onClick: () => onNavigateTab('members')
+              },
+              {
+                id: 'activities',
+                label: t(`ተግባራት (${activitiesCount})`, `Activities (${activitiesCount})`),
+                icon: ClipboardList,
+                onClick: () => onNavigateTab('activities')
+              },
+              ...(supportsFinance
+                ? [
+                    {
+                      id: 'finances',
+                      label: t('ፋይናንስ', 'Finance'),
+                      icon: Wallet,
+                      onClick: () => onNavigateTab('finances')
+                    }
+                  ]
+                : []),
+              ...(onOpenAuthoritySubmit
+                ? [
+                    {
+                      id: 'submit',
+                      label: t('ለሽማግሌዎች / ሰብሳቢ አቅርብ', 'Submit to Authority'),
+                      icon: ArrowRight,
+                      onClick: onOpenAuthoritySubmit
+                    }
+                  ]
+                : [])
+            ]}
+            menuLabelAm="ተጨማሪ ክፍሎች"
+            menuLabelEn="More Actions"
+            trailingNode={
+              <ExportPhotoButton
+                targetRef={exportRef}
+                fileName={`${unitId}_ተጠሪነትና_ተግባር_${currentYear}`}
+                variant="secondary"
+                compact
+              />
+            }
+          />
         </div>
 
         {/* Benchmarks */}
@@ -361,23 +364,15 @@ export const ChurchUnitCharterPanel: React.FC<ChurchUnitCharterPanelProps> = ({
       {/* Spiritual Council Connected Page 27 Special Ministries Directory */}
       {unitId === 'spiritual_council' && onNavigateToUnit && (
         <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 className="text-sm font-extrabold text-slate-900">
-                {t(
-                  'በገጽ 27 መዋቅር መሠረት በመንፈሳዊ ዘርፍ ኃላፊ ሥር የሚመሩ አገልግሎቶች',
-                  'Ministries Under Spiritual Sector Head (Page 27)'
-                )}
-              </h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                {t(
-                  'የወንጌል፣ የዲያቆናት፣ የሴቶች፣ የወጣቶች፣ የልጆች እና ልዩ ልዩ አገልግሎቶች (የመጽሐፍ ቅዱስ ት/ቤት፣ ቻፕሎች፣ ፍቅርና ርኅራኄ፣ መተሳሰብ፣ ኢት 1004)',
-                  'Evangelism, Deacons, Women, Youth, Children, and Other Special Ministries'
-                )}
-              </p>
-            </div>
-            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-900 border border-sky-200">
-              {PAGE_27_CHURCH_STRUCTURE_TREE.title} → አንቀጽ 27
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <h4 className="text-sm font-extrabold text-slate-900">
+              {t(
+                'በገጽ 27 መዋቅር መሠረት በመንፈሳዊ ዘርፍ ኃላፊ ሥር የሚመሩ አገልግሎቶች',
+                'Ministries Under Spiritual Sector Head (Page 27)'
+              )}
+            </h4>
+            <span className="text-xs font-extrabold text-sky-900 whitespace-nowrap shrink-0">
+              {PAGE_27_CHURCH_STRUCTURE_TREE.title} · አንቀጽ 27
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -395,10 +390,12 @@ export const ChurchUnitCharterPanel: React.FC<ChurchUnitCharterPanelProps> = ({
                       : 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-900 break-words leading-snug">{su.label}</div>
+                  <div className="flex items-center justify-between gap-2 min-w-0 flex-1">
+                    <span className="text-xs font-extrabold text-slate-900 truncate">{su.label}</span>
                     {su.article && (
-                      <div className="text-[10px] font-bold text-blue-800 mt-0.5">{su.article}</div>
+                      <span className="text-[10px] font-bold text-blue-800 whitespace-nowrap shrink-0">
+                        {su.article}
+                      </span>
                     )}
                   </div>
                   {allowed && <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
@@ -554,33 +551,32 @@ export const ChurchUnitCharterPanel: React.FC<ChurchUnitCharterPanelProps> = ({
       {/* Admin Finance Linked Independent Auditor Reference (Article 37) */}
       {unitId === 'admin_finance' && (
         <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-[11px] font-extrabold mb-1">
-                <span>{ELDERS_GOVERNANCE_ARTICLES.article37.articleNumber}</span>
-                <span>· {ELDERS_GOVERNANCE_ARTICLES.article37.pages}</span>
-              </div>
-              <h4 className="text-sm font-extrabold text-slate-900">
-                {ELDERS_GOVERNANCE_ARTICLES.article37.title}
-              </h4>
-            </div>
-            <div className="flex flex-wrap gap-2 print:hidden">
-              {onOpenGovernanceConsole && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h4 className="text-sm font-extrabold text-slate-900">
+              {ELDERS_GOVERNANCE_ARTICLES.article37.title}
+            </h4>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span className="text-xs font-extrabold text-emerald-900 whitespace-nowrap">
+                {ELDERS_GOVERNANCE_ARTICLES.article37.articleNumber} · {ELDERS_GOVERNANCE_ARTICLES.article37.pages}
+              </span>
+              <div className="flex items-center gap-2 print:hidden">
+                {onOpenGovernanceConsole && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenGovernanceConsole('auditor_fiscal')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-800 hover:bg-emerald-700 text-white cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{t('የኦዲት ማረጋገጫና ሰኔ 30 መዝጊያ →', 'Open Auditor & Closing →')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => onOpenGovernanceConsole('auditor_fiscal')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-800 hover:bg-emerald-700 text-white cursor-pointer"
+                  onClick={() => onNavigateTab('assets')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 cursor-pointer whitespace-nowrap"
                 >
-                  <span>{t('የኦዲት ማረጋገጫና ሰኔ 30 መዝጊያ →', 'Open Auditor & Closing →')}</span>
+                  <span>{t('ንብረት እና ሰኔ 30 ምርመራ →', 'Assets & June Audit →')}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onNavigateTab('assets')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 cursor-pointer"
-              >
-                <span>{t('ንብረት እና ሰኔ 30 ምርመራ →', 'Assets & June Audit →')}</span>
-              </button>
+              </div>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">

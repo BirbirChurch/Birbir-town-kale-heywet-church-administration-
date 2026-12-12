@@ -407,26 +407,27 @@ export const ChapelPerformanceAgreementPanel: React.FC<
   return (
     <div ref={agreementExportRef} className="space-y-5">
       {/* Official Title & Mode Header */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-800 uppercase tracking-wide">
-              <Award className="w-3.5 h-3.5 text-amber-600" />
-              <span>{t(`የ${currentYear} ዓ.ም ቋሚ የግብ ስምምነት`, `${currentYear} Performance Agreement`)}</span>
-            </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-              {PERFORMANCE_AGREEMENT_FORM_TITLE}
-            </h3>
-            <p className="text-xs text-slate-600">{roleContextHint}</p>
-          </div>
+      <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <Award className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>{PERFORMANCE_AGREEMENT_FORM_TITLE}</span>
+          </h3>
+          <span className="text-xs font-extrabold text-amber-800 whitespace-nowrap shrink-0">
+            {t(`የ${currentYear} ዓ.ም ቋሚ የግብ ስምምነት`, `${currentYear} Performance Agreement`)}
+          </span>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <p className="text-xs text-slate-600 leading-relaxed">{roleContextHint}</p>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 shrink-0 print:hidden">
             {!lockedChapel && (
-              <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewLayout('overview')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                     viewLayout === 'overview'
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-700 hover:text-slate-900'
@@ -437,7 +438,7 @@ export const ChapelPerformanceAgreementPanel: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewLayout('single')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                     viewLayout === 'single'
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-700 hover:text-slate-900'
@@ -452,7 +453,7 @@ export const ChapelPerformanceAgreementPanel: React.FC<
               <button
                 type="button"
                 onClick={() => onNavigateToUnit('admin_finance')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Users className="w-3.5 h-3.5" />
                 <span>{t('የአስተዳደር ሰው ኃይል ቋት', 'Admin HR Servants')}</span>
@@ -464,7 +465,7 @@ export const ChapelPerformanceAgreementPanel: React.FC<
               <button
                 type="button"
                 onClick={handleExportAllChapelsSummaryExcel}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{t('የሁሉም ቻፕሎች Excel አውርድ', 'Export All Chapels Excel')}</span>
@@ -480,7 +481,7 @@ export const ChapelPerformanceAgreementPanel: React.FC<
                     chapelPlans: activeChapelPlans
                   })
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{t('Excel አውርድ', 'Export Excel')}</span>
@@ -494,12 +495,13 @@ export const ChapelPerformanceAgreementPanel: React.FC<
                   ? `የቻፕሎች_አገልጋዮች_ግብ_ስምምነት_ማጠቃለያ_${currentYear}`
                   : `${chapelLabel(activeChapel)}_ግብ_ስምምነት_${currentYear}`
               }
+              compact
             />
 
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>{t('አትም', 'Print')}</span>
