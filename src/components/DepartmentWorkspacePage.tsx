@@ -371,6 +371,7 @@ type SubTabId =
   | 'bible_fee_decisions'
   | 'bible_teachers'
   | 'bible_courses'
+  | 'bible_teacher_payments'
   | 'leaders'
   | 'members'
   | 'activities'
@@ -725,7 +726,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         { value: 'bible_students', labelAm: 'የድግሪ እና የድፕሎማ ተማሪዎች ስም ዝርዝር', labelEn: 'Degree & Diploma Students' },
         { value: 'bible_fee_decisions', labelAm: 'የሰሚስተሩ ክፍያ ውሳኔ', labelEn: 'Semester Fee Decisions' },
         { value: 'bible_teachers', labelAm: 'የትምህርት ቤት መምህራን ፕሮፋይል', labelEn: 'Bible School Teachers Profile' },
-        { value: 'bible_courses', labelAm: 'የትምህርት ዓይነቶች (Courses)', labelEn: 'Courses & Subjects' }
+        { value: 'bible_courses', labelAm: 'የትምህርት ዓይነቶች (Courses)', labelEn: 'Courses & Subjects' },
+        { value: 'bible_teacher_payments', labelAm: 'የመምህራን ኮርስ ክፍያ (ድግሪ/ድፕሎማ)', labelEn: 'Teacher Course Payments' }
       );
     }
     if (unitId === 'spiritual_council' || unitId === 'admin_finance' || unitId === 'elders_council') {
@@ -1780,6 +1782,28 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         ];
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bsCourseRows), 'የትምህርት_ዓይነቶች');
       }
+      if ((ws.bibleSchoolTeacherPayments || []).length > 0) {
+        const bsPayRows = [
+          [`የመጽሐፍ ቅዱስ ትምህርት ቤት — የመምህራን ኮርስ ክፍያ (${currentYear} ዓ/ም)`],
+          [],
+          ['ተ.ቁ', 'ዓ/ም', 'ሰሚስተር', 'መምህር', 'ኮርስ', 'ፕሮግራም', 'ክሬዲት', 'ተመን', 'ጠቅላላ ክፍያ', 'የተከፈለ', 'ሁኔታ', 'ቀን'],
+          ...(ws.bibleSchoolTeacherPayments || []).map((tp, idx) => [
+            idx + 1,
+            tp.academicYear,
+            tp.semester,
+            tp.teacherName,
+            tp.courseTitle,
+            tp.program === 'degree' ? 'ድግሪ' : 'ድፕሎማ',
+            tp.creditHours,
+            tp.rateUsed,
+            tp.totalAmount,
+            tp.paidAmount,
+            tp.paymentStatus,
+            tp.paymentDate
+          ])
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bsPayRows), 'የመምህራን_ኮርስ_ክፍያ');
+      }
     }
 
     XLSX.writeFile(wb, `${unit.name}_${currentYear}.xlsx`);
@@ -2242,6 +2266,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               `Courses (${(ws.bibleSchoolCourses || []).length})`
             ),
             icon: BookOpen
+          },
+          {
+            id: 'bible_teacher_payments' as SubTabId,
+            label: t(
+              `የመምህራን ኮርስ ክፍያ (${(ws.bibleSchoolTeacherPayments || []).length})`,
+              `Teacher Payouts (${(ws.bibleSchoolTeacherPayments || []).length})`
+            ),
+            icon: Calculator
           }
         ]
       : []),
@@ -5026,12 +5058,13 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         />
       )}
 
-      {/* Sub-view: Bible School Modules (Students, Semester Fee Decisions, Teachers Profile, Courses) */}
+      {/* Sub-view: Bible School Modules (Students, Semester Fee Decisions, Teachers Profile, Courses, Teacher Course Payments) */}
       {unitId === 'bible_school' &&
         (activeSubTab === 'bible_students' ||
           activeSubTab === 'bible_fee_decisions' ||
           activeSubTab === 'bible_teachers' ||
-          activeSubTab === 'bible_courses') && (
+          activeSubTab === 'bible_courses' ||
+          activeSubTab === 'bible_teacher_payments') && (
           <BibleSchoolWorkspacePanel
             mode={
               activeSubTab === 'bible_students'
@@ -5040,13 +5073,17 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 ? 'fee_decisions'
                 : activeSubTab === 'bible_teachers'
                 ? 'teachers'
-                : 'courses'
+                : activeSubTab === 'bible_courses'
+                ? 'courses'
+                : 'teacher_payments'
             }
             currentYear={currentYear}
             students={ws.bibleSchoolStudents || []}
             feeDecisions={ws.bibleSchoolFeeDecisions || []}
             teachers={ws.bibleSchoolTeachers || []}
             courses={ws.bibleSchoolCourses || []}
+            teacherRates={ws.bibleSchoolTeacherRates}
+            teacherPayments={ws.bibleSchoolTeacherPayments || []}
             finances={ws.finances || []}
             churchMembers={churchMembers}
             hrRecords={departmentDataMap.admin_finance?.hrRecords || []}
@@ -5076,6 +5113,18 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 bibleSchoolCourses: next
               }))
             }
+            onSaveTeacherRates={(next) =>
+              onUpdateDepartmentData('bible_school', (prev) => ({
+                ...prev,
+                bibleSchoolTeacherRates: next
+              }))
+            }
+            onSaveTeacherPayments={(next) =>
+              onUpdateDepartmentData('bible_school', (prev) => ({
+                ...prev,
+                bibleSchoolTeacherPayments: next
+              }))
+            }
             onAddFinanceEntry={(entry) =>
               onUpdateDepartmentData('bible_school', (prev) => ({
                 ...prev,
@@ -5083,6 +5132,16 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               }))
             }
             onNavigateToFinanceLedger={() => setActiveSubTab('finances')}
+            onNavigateMode={(target) => {
+              const map: Record<string, SubTabId> = {
+                students: 'bible_students',
+                fee_decisions: 'bible_fee_decisions',
+                teachers: 'bible_teachers',
+                courses: 'bible_courses',
+                teacher_payments: 'bible_teacher_payments'
+              };
+              if (map[target]) setActiveSubTab(map[target]);
+            }}
           />
         )}
 

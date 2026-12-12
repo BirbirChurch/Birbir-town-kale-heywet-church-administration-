@@ -465,6 +465,16 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
             return checkedId !== bc?.id ? { ...bc, id: checkedId } : bc;
           })
         : undefined,
+      bibleSchoolTeacherRates:
+        ws.bibleSchoolTeacherRates && typeof ws.bibleSchoolTeacherRates === 'object'
+          ? ws.bibleSchoolTeacherRates
+          : undefined,
+      bibleSchoolTeacherPayments: Array.isArray(ws.bibleSchoolTeacherPayments)
+        ? ws.bibleSchoolTeacherPayments.map((tp) => {
+            const checkedId = ensureUniqueId(tp?.id);
+            return checkedId !== tp?.id ? { ...tp, id: checkedId } : tp;
+          })
+        : undefined,
       childrenInternalBylaws:
         typeof ws.childrenInternalBylaws === 'string' ? ws.childrenInternalBylaws : undefined,
       childrenAcademicAwards: Array.isArray(ws.childrenAcademicAwards)

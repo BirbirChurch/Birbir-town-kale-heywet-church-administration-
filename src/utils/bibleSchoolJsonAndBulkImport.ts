@@ -2,6 +2,8 @@ import {
   BibleSchoolCourseRecord,
   BibleSchoolSemesterKey,
   BibleSchoolStudentRecord,
+  BibleSchoolTeacherCoursePaymentRecord,
+  BibleSchoolTeacherCourseRateConfig,
   BibleSchoolTeacherRecord,
   ChurchHRRecord,
   ChurchMember
@@ -1041,21 +1043,72 @@ export const parseBibleSchoolCoursesFromJson = (params: {
   existingCourses: BibleSchoolCourseRecord[];
 }): { candidates: ParsedBibleSchoolCourseCandidate[]; error?: string } => {
   const { rawJsonText, defaults, existingCourses } = params;
-  const extracted = extractFlexibleItemsFromJson(rawJsonText, [
-    'courses',
-    'subjects',
-    'bibleSchoolCourses',
-    'የትምህርት_ዓይነቶች',
-    'የትምህርት ዓይነቶች',
-    'ትምህርቶች',
-    'data',
-    'items',
-    'records',
-    'list'
-  ]);
+  const cleaned = stripJsonCommentsAndBom(rawJsonText);
+  if (!cleaned) return { candidates: [] };
 
-  if (extracted.error === 'empty') return { candidates: [] };
-  if (extracted.error) return { candidates: [], error: extracted.error };
+  let parsedRaw: unknown;
+  try {
+    parsedRaw = JSON.parse(cleaned);
+  } catch {
+    return { candidates: [], error: 'invalid_json' };
+  }
+
+  let itemsWithForcedProgram: { item: unknown; forcedProgram?: string }[] = [];
+
+  if (
+    parsedRaw &&
+    typeof parsedRaw === 'object' &&
+    !Array.isArray(parsedRaw)
+  ) {
+    const obj = parsedRaw as Record<string, unknown>;
+    const groupKeys: { keys: string[]; program: 'degree' | 'diploma' | 'both' }[] = [
+      { keys: ['degree', 'degreeCourses', 'ድግሪ', 'የድግሪ'], program: 'degree' },
+      { keys: ['diploma', 'diplomaCourses', 'ድፕሎማ', 'የድፕሎማ'], program: 'diploma' },
+      { keys: ['both', 'shared', 'common', 'ሁለቱም'], program: 'both' }
+    ];
+    let matchedGrouped = false;
+    groupKeys.forEach((grp) => {
+      for (const k of grp.keys) {
+        if (Array.isArray(obj[k])) {
+          matchedGrouped = true;
+          (obj[k] as unknown[]).forEach((it) => {
+            itemsWithForcedProgram.push({ item: it, forcedProgram: grp.program });
+          });
+        }
+      }
+    });
+    if (!matchedGrouped) {
+      const extracted = extractFlexibleItemsFromJson(rawJsonText, [
+        'courses',
+        'subjects',
+        'bibleSchoolCourses',
+        'የትምህርት_ዓይነቶች',
+        'የትምህርት ዓይነቶች',
+        'ትምህርቶች',
+        'data',
+        'items',
+        'records',
+        'list'
+      ]);
+      if (extracted.error) return { candidates: [], error: extracted.error };
+      itemsWithForcedProgram = extracted.items.map((item) => ({ item }));
+    }
+  } else {
+    const extracted = extractFlexibleItemsFromJson(rawJsonText, [
+      'courses',
+      'subjects',
+      'bibleSchoolCourses',
+      'የትምህርት_ዓይነቶች',
+      'የትምህርት ዓይነቶች',
+      'ትምህርቶች',
+      'data',
+      'items',
+      'records',
+      'list'
+    ]);
+    if (extracted.error) return { candidates: [], error: extracted.error };
+    itemsWithForcedProgram = extracted.items.map((item) => ({ item }));
+  }
 
   const existingByCode = new Map<string, BibleSchoolCourseRecord>();
   const existingByTitle = new Map<string, BibleSchoolCourseRecord>();
@@ -1075,7 +1128,7 @@ export const parseBibleSchoolCoursesFromJson = (params: {
   let autoSeq = existingCourses.length + 1;
   const candidates: ParsedBibleSchoolCourseCandidate[] = [];
 
-  extracted.items.forEach((rawItem, idx) => {
+  itemsWithForcedProgram.forEach(({ item: rawItem, forcedProgram }, idx) => {
     let title = '';
     let obj: Record<string, unknown> = {};
     if (typeof rawItem === 'string') {
@@ -1101,7 +1154,7 @@ export const parseBibleSchoolCoursesFromJson = (params: {
       codeRaw: pickObjField(obj, ['courseCode', 'code', 'የኮርስ ኮድ', 'ኮድ', 'መለያ']),
       titleRaw: title,
       titleEnRaw: pickObjField(obj, ['titleEn', 'englishTitle', 'nameEn']),
-      programRaw: pickObjField(obj, ['program', 'track', 'ፕሮግራም']),
+      programRaw: pickObjField(obj, ['program', 'track', 'ፕሮግራም']) || forcedProgram || '',
       yearLevelRaw: pickObjField(obj, ['yearLevel', 'level', 'ደረጃ']),
       semesterRaw: pickObjField(obj, ['semester', 'sem', 'ሰሚስተር']),
       creditsRaw: pickObjField(obj, ['creditHours', 'credits', 'credit', 'ክሬዲት']),
@@ -1403,3 +1456,70 @@ export const downloadBibleSchoolCourseSampleCsv = (currentYear: string) => {
   });
   triggerBlobDownload(blob, `የመጽሐፍ_ቅዱስ_ትቤት_የትምህርት_ዓይነቶች_ናሙና_${currentYear}.csv`);
 };
+
+export const getBibleSchoolCourseSampleJsonText = (): string =>
+  JSON.stringify(
+    {
+      courses: [
+        {
+          courseCode: 'THEO-101',
+          title: 'መግቢያ ለስልታዊ ነገረ መለኮት',
+          titleEn: 'Introduction to Systematic Theology',
+          program: 'degree',
+          yearLevel: '1ኛ ዓመት',
+          semester: 'sem1',
+          creditHours: 3,
+          category: 'ነገረ መለኮት (Theology)',
+          instructorName: 'መጋቢ ዳዊት ተስፋዬ',
+          status: 'ንቁ (በመሰጠት ላይ)'
+        },
+        {
+          courseCode: 'BIB-102',
+          title: 'የብሉይ ኪዳን ጥናት (ክፍል 1)',
+          titleEn: 'Old Testament Survey I',
+          program: 'both',
+          yearLevel: '1ኛ ዓመት',
+          semester: 'sem1',
+          creditHours: 3,
+          category: 'የመጽሐፍ ቅዱስ ጥናት (Biblical Studies)',
+          instructorName: 'ወ/ሮ ራሄል ሳሙኤል',
+          status: 'ንቁ (በመሰጠት ላይ)'
+        },
+        {
+          courseCode: 'MIN-201',
+          title: 'የስብከት ዘዴ (Homiletics)',
+          titleEn: 'Biblical Preaching & Homiletics',
+          program: 'diploma',
+          yearLevel: '2ኛ ዓመት',
+          semester: 'sem2',
+          creditHours: 2,
+          category: 'ተግባራዊ አገልግሎት (Practical Ministry)',
+          status: 'ንቁ (በመሰጠት ላይ)'
+        }
+      ]
+    },
+    null,
+    2
+  );
+
+// ==================== 4. TEACHER COURSE PAYMENTS JSON EXPORT ====================
+
+export const exportBibleSchoolTeacherPaymentsJson = (
+  payments: BibleSchoolTeacherCoursePaymentRecord[],
+  rateConfig: BibleSchoolTeacherCourseRateConfig | undefined,
+  currentYear: string
+) => {
+  downloadJsonFile(
+    {
+      school: 'Birbir Kale Heywot Church Bible School',
+      exportedAt: new Date().toISOString(),
+      academicYear: currentYear,
+      rateSchedule: rateConfig || null,
+      totalCount: payments.length,
+      totalPaid: payments.reduce((sum, p) => sum + (Number(p.paidAmount) || 0), 0),
+      payments
+    },
+    `የመጽሐፍ_ቅዱስ_ትቤት_የመምህራን_ኮርስ_ክፍያ_${currentYear}.json`
+  );
+};
+

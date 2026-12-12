@@ -835,6 +835,45 @@ export interface BibleSchoolCourseRecord {
   updatedAt?: string;
 }
 
+export type BibleSchoolTeacherPayBasis = 'per_course' | 'per_credit';
+
+export interface BibleSchoolTeacherCourseRateConfig {
+  year: string;
+  degreeBasis: BibleSchoolTeacherPayBasis;
+  degreeRate: number;
+  diplomaBasis: BibleSchoolTeacherPayBasis;
+  diplomaRate: number;
+  approvedBy?: string;
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface BibleSchoolTeacherCoursePaymentRecord {
+  id: number;
+  teacherId?: number;
+  teacherName: string;
+  courseId?: number;
+  courseCode?: string;
+  courseTitle: string;
+  program: BibleSchoolProgram;
+  academicYear: string;
+  semester: BibleSchoolSemesterKey;
+  creditHours: number;
+  payBasis: BibleSchoolTeacherPayBasis;
+  rateUsed: number;
+  calculatedAmount: number;
+  bonusOrAdjustment?: number;
+  totalAmount: number;
+  paidAmount: number;
+  paymentStatus: 'ተከፍሏል' | 'በከፊል ተከፍሏል' | 'ያልተከፈለ';
+  paymentDate: string;
+  paymentMethod?: string;
+  receiptOrVoucherNo?: string;
+  financeSynced?: boolean;
+  notes?: string;
+  updatedAt?: string;
+}
+
 export type SpiritualMovementCategory =
   | 'incoming_transfer'
   | 'outgoing_transfer'
@@ -921,6 +960,8 @@ export interface DepartmentWorkspaceData {
   bibleSchoolFeeDecisions?: BibleSchoolSemesterFeeDecision[];
   bibleSchoolTeachers?: BibleSchoolTeacherRecord[];
   bibleSchoolCourses?: BibleSchoolCourseRecord[];
+  bibleSchoolTeacherRates?: BibleSchoolTeacherCourseRateConfig;
+  bibleSchoolTeacherPayments?: BibleSchoolTeacherCoursePaymentRecord[];
   childrenInternalBylaws?: string;
   childrenAcademicAwards?: ChildAcademicAwardRecord[];
   childrenCharterSeeded?: boolean;
