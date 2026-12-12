@@ -192,6 +192,7 @@ interface YouthMinistryPortalProps {
   onSaveYouthPins?: (coordinatorPin: string, leaderPin: string) => void;
   pageSettings?: PageSettingsConfig;
   onUpdatePageSettings?: (next: PageSettingsConfig) => void;
+  navigationTrigger?: { nonce: number; subTab?: string } | null;
 }
 
 type YouthSubTabId =
@@ -237,7 +238,8 @@ export const YouthMinistryPortal: React.FC<YouthMinistryPortalProps> = ({
   youthLeaderPin = '3204',
   onSaveYouthPins,
   pageSettings,
-  onUpdatePageSettings
+  onUpdatePageSettings,
+  navigationTrigger
 }) => {
   const { t, unitName } = useLanguage();
   const unit = getOrgUnitById('youth_ministry')!;
@@ -329,6 +331,11 @@ export const YouthMinistryPortal: React.FC<YouthMinistryPortalProps> = ({
     resolvedSettings.showSectorPerformanceAgreement,
     isCoordinatorOrAdmin
   ]);
+
+  useEffect(() => {
+    if (!navigationTrigger?.nonce || !navigationTrigger.subTab) return;
+    setActiveTab(navigationTrigger.subTab as YouthSubTabId);
+  }, [navigationTrigger?.nonce, navigationTrigger?.subTab]);
 
   const [statusNotice, setStatusNotice] = useState<string>('');
   const notify = (msg: string) => {

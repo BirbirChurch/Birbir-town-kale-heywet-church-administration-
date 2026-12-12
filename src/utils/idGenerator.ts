@@ -322,6 +322,12 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
             return checkedId !== hl?.id ? { ...hl, id: checkedId } : hl;
           })
         : [],
+      spiritualMovements: Array.isArray(ws.spiritualMovements)
+        ? ws.spiritualMovements.map((sm) => {
+            const checkedId = ensureUniqueId(sm?.id);
+            return checkedId !== sm?.id ? { ...sm, id: checkedId } : sm;
+          })
+        : [],
       hrRecords: Array.isArray(ws.hrRecords)
         ? ws.hrRecords.map((hr) => {
             const checkedId = ensureUniqueId(hr?.id);

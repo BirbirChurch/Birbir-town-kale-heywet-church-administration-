@@ -119,6 +119,7 @@ interface ChapelsHubPageProps {
   ) => void;
   pageSettingsMap?: PageSettingsMap;
   onUpdatePageSettings?: (pageKey: string, next: PageSettingsConfig) => void;
+  navigationTrigger?: { nonce: number; subTab?: string; chapelName?: string } | null;
 }
 
 type ChapelTabId = 'overview_all' | 'stats' | 'members' | 'children' | 'youth' | 'women' | 'chapel_leaders' | 'plans' | 'performance_agreement' | 'bylaws' | 'submissions';
@@ -166,7 +167,8 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
   onReturnDispatch,
   onUpdateDepartmentData,
   pageSettingsMap,
-  onUpdatePageSettings
+  onUpdatePageSettings,
+  navigationTrigger
 }) => {
   const { t, unitName, chapelLabel } = useLanguage();
   const officialLockedChapel = lockedChapel ? mapToOfficialChapel(lockedChapel) : null;
@@ -257,6 +259,21 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
       setActiveTab(effectiveChapelScope ? 'children' : 'overview_all');
     }
   }, [activeTab, resolvedSettings.showChapelPerformanceAgreement, effectiveChapelScope]);
+
+  useEffect(() => {
+    if (!navigationTrigger?.nonce) return;
+    if (navigationTrigger.chapelName && !officialLockedChapel) {
+      setSelectedChapel(mapToOfficialChapel(navigationTrigger.chapelName));
+    }
+    if (navigationTrigger.subTab) {
+      setActiveTab(navigationTrigger.subTab as ChapelTabId);
+    }
+  }, [
+    navigationTrigger?.nonce,
+    navigationTrigger?.subTab,
+    navigationTrigger?.chapelName,
+    officialLockedChapel
+  ]);
 
   const spiritualSummary = useMemo(() => {
     const scoped = effectiveChapelScope

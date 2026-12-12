@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LogOut,
   Database,
@@ -7,16 +7,23 @@ import {
   Menu,
   Globe,
   Bell,
+  Megaphone,
   Mail,
   Send,
-  ChevronDown
+  ChevronDown,
+  CheckCheck,
+  FileText,
+  Target,
+  ArrowUpRight
 } from 'lucide-react';
 import { OrgUnitId, Role } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { DualLiveClock } from './DualDate';
+import { formatDualDateTimeText } from '../utils/ethiopianDate';
 import { ChurchLogoBadge } from './ChurchLogoBadge';
 import { TextWeightControl } from './TextWeightControl';
 import { PWAInstallButton } from './PWAInstallButton';
+import type { AppNotificationCategory, AppNotificationItem } from '../utils/notificationsFeed';
 
 interface HeaderProps {
   currentUserRole: Role | null;
@@ -29,6 +36,10 @@ interface HeaderProps {
   onToggleSidebar?: () => void;
   onOpenMoreHub?: (tab?: 'feed' | 'email' | 'telegram') => void;
   announcementsCount?: number;
+  notifications?: AppNotificationItem[];
+  seenNotificationIds?: Set<string>;
+  onNotificationClick?: (item: AppNotificationItem) => void;
+  onMarkAllNotificationsRead?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -41,11 +52,31 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSyncModal,
   onToggleSidebar,
   onOpenMoreHub,
-  announcementsCount = 0
+  announcementsCount = 0,
+  notifications = [],
+  seenNotificationIds = new Set(),
+  onNotificationClick,
+  onMarkAllNotificationsRead
 }) => {
   const { lang, setLang, t, unitName, chapelLabel } = useLanguage();
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifFilter, setNotifFilter] = useState<'all' | AppNotificationCategory>('all');
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !seenNotificationIds.has(n.id)).length,
+    [notifications, seenNotificationIds]
+  );
+
+  const filteredNotifications = useMemo(() => {
+    const base =
+      notifFilter === 'all'
+        ? notifications
+        : notifications.filter((n) => n.category === notifFilter);
+    return base.slice(0, 35);
+  }, [notifications, notifFilter]);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -64,6 +95,24 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('keydown', handleKey);
     };
   }, [moreMenuOpen]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (notifMenuRef.current && !notifMenuRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [notifOpen]);
 
   const getRoleLabel = () => {
     if (currentUserRole === 'admin') return t('ዋና አዲሚን (Super Admin)', 'Super Admin');
@@ -85,6 +134,21 @@ export const Header: React.FC<HeaderProps> = ({
       );
     }
     return t('ያልገቡ', 'Signed Out');
+  };
+
+  const toneBadgeClass = (tone: AppNotificationItem['tone']) => {
+    switch (tone) {
+      case 'rose':
+        return 'bg-rose-100 text-rose-800 border-rose-200';
+      case 'emerald':
+        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      case 'indigo':
+        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+      case 'amber':
+        return 'bg-amber-100 text-amber-900 border-amber-200';
+      default:
+        return 'bg-sky-100 text-sky-900 border-sky-200';
+    }
   };
 
   return (
@@ -192,16 +256,173 @@ export const Header: React.FC<HeaderProps> = ({
 
             <PWAInstallButton variant="header" />
 
+            {/* Global New-Message Notification Bell Center */}
+            {currentUserRole && (
+              <div className="relative shrink-0" ref={notifMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifOpen((v) => !v);
+                    setMoreMenuOpen(false);
+                  }}
+                  aria-expanded={notifOpen}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer whitespace-nowrap border ${
+                    unreadCount > 0
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400/70 shadow-sm'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
+                  }`}
+                  title={t('የአዲስ መልዕክቶች ማሳወቂያ (Notifications)', 'New Messages & Notifications')}
+                >
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('ማሳወቂያ', 'Alerts')}</span>
+                  {unreadCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-white text-rose-700 text-[10px] font-black tabular-nums leading-none">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[118px] sm:top-full sm:mt-2 z-50 sm:w-[400px] bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+                    <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Bell className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="text-xs font-extrabold truncate">
+                          {t('የአዲስ መልዕክቶች ማሳወቂያ', 'Messages & Alerts')}
+                        </span>
+                        {unreadCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black tabular-nums">
+                            {unreadCount} {t('አዲስ', 'New')}
+                          </span>
+                        )}
+                      </div>
+                      {unreadCount > 0 && onMarkAllNotificationsRead && (
+                        <button
+                          type="button"
+                          onClick={onMarkAllNotificationsRead}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          <span>{t('ሁሉንም አንብቤያለሁ', 'Mark all read')}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Filter Bar */}
+                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
+                      {[
+                        { id: 'all' as const, label: t('ሁሉም', 'All') },
+                        { id: 'announcement' as const, label: t('ማስታወቂያ', 'Notices') },
+                        { id: 'submission' as const, label: t('ሪፖርት/ደብዳቤ', 'Submissions') },
+                        { id: 'dispatch' as const, label: t('ዕቅዶች', 'Plans') }
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setNotifFilter(tab.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                            notifFilter === tab.id
+                              ? 'bg-blue-900 text-white'
+                              : 'text-slate-600 hover:bg-slate-200/70'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="max-h-[60dvh] overflow-y-auto divide-y divide-slate-100">
+                      {filteredNotifications.length === 0 ? (
+                        <div className="py-10 px-4 text-center text-xs text-slate-400">
+                          <Bell className="w-7 h-7 text-slate-300 mx-auto mb-2" />
+                          <p className="font-bold text-slate-500">
+                            {t('በአሁኑ ጊዜ ምንም መልዕክት የለም።', 'No notifications right now.')}
+                          </p>
+                        </div>
+                      ) : (
+                        filteredNotifications.map((item) => {
+                          const isUnread = !seenNotificationIds.has(item.id);
+                          const CatIcon =
+                            item.category === 'announcement'
+                              ? Megaphone
+                              : item.category === 'dispatch'
+                              ? Target
+                              : FileText;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                setNotifOpen(false);
+                                onNotificationClick?.(item);
+                              }}
+                              className={`w-full text-left px-4 py-3 transition flex items-start gap-2.5 cursor-pointer ${
+                                isUnread
+                                  ? 'bg-sky-50/85 hover:bg-sky-100/70'
+                                  : 'bg-white hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="mt-0.5 shrink-0">
+                                <CatIcon
+                                  className={`w-4 h-4 ${
+                                    isUnread ? 'text-blue-800' : 'text-slate-400'
+                                  }`}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-extrabold whitespace-nowrap ${toneBadgeClass(
+                                      item.tone
+                                    )}`}
+                                  >
+                                    {t(item.badgeLabelAm, item.badgeLabelEn)}
+                                  </span>
+                                  {isUnread && (
+                                    <span className="text-[10px] font-black text-rose-600 whitespace-nowrap">
+                                      {t('● አዲስ', '● NEW')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs font-extrabold text-slate-900 line-clamp-1">
+                                  {item.title}
+                                </div>
+                                {item.body && (
+                                  <p className="text-[11px] text-slate-600 line-clamp-2 leading-snug">
+                                    {item.body}
+                                  </p>
+                                )}
+                                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 pt-0.5">
+                                  <span className="font-semibold truncate">{item.senderLabel}</span>
+                                  <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 font-mono">
+                                    {item.timestamp ? formatDualDateTimeText(item.timestamp, '') : ''}
+                                    <ArrowUpRight className="w-3 h-3 text-blue-700" />
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Grouped More Menu (Announcements, Email, Telegram Bot) */}
             {onOpenMoreHub && (
               <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
                   type="button"
-                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  onClick={() => {
+                    setMoreMenuOpen((v) => !v);
+                    setNotifOpen(false);
+                  }}
                   aria-expanded={moreMenuOpen}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer whitespace-nowrap"
                 >
-                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <Megaphone className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('ሞር / መገናኛ', 'More Menu')}</span>
                   {announcementsCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded bg-slate-950/15 text-[10px] font-black tabular-nums">
@@ -224,7 +445,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <span className="flex items-center gap-2 whitespace-nowrap">
-                        <Bell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <Megaphone className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         <span>{t('ማስታወቂያዎች እና መከታተያ', 'Announcements & Feed')}</span>
                       </span>
                       {announcementsCount > 0 && (

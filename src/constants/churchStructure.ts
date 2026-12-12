@@ -3487,6 +3487,7 @@ export const createEmptyDepartmentWorkspaceData = (): DepartmentWorkspaceData =>
   leaders: [],
   chapelLeaders: [],
   historicalLeaders: [],
+  spiritualMovements: [],
   hrRecords: [],
   assetRecords: [],
   chapelPlans: {},

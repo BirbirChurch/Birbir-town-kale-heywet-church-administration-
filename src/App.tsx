@@ -20,7 +20,10 @@ import {
   FolderOpen,
   Users,
   ChevronDown,
-  Database
+  Database,
+  Bell,
+  ArrowUpRight,
+  CheckCheck
 } from 'lucide-react';
 import {
   Role,
@@ -85,6 +88,13 @@ import { useLanguage } from './context/LanguageContext';
 import { AppwriteSyncModal } from './components/AppwriteSyncModal';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import {
+  AppNotificationItem,
+  buildUserNotifications,
+  getNotificationScopeKey,
+  loadSeenNotificationIds,
+  saveSeenNotificationIds
+} from './utils/notificationsFeed';
 
 const AdminSecurityMonitorTab = lazyWithRetry(() =>
   import('./components/AdminSecurityMonitorTab').then((m) => ({
@@ -668,6 +678,128 @@ return () => {
       setIsMobileSidebarOpen(false);
     },
     [canNavigateToUnit, currentUserRole, loggedInUnit]
+  );
+
+  // Global New-Message Notifications (across all pages & roles)
+  const notifScopeKey = useMemo(
+    () =>
+      getNotificationScopeKey(
+        currentUserRole,
+        loggedInUnit,
+        loggedInChapel,
+        loggedInTeacher
+      ),
+    [currentUserRole, loggedInUnit, loggedInChapel, loggedInTeacher]
+  );
+  const [seenNotificationIds, setSeenNotificationIds] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    setSeenNotificationIds(loadSeenNotificationIds(notifScopeKey));
+  }, [notifScopeKey]);
+
+  const userNotifications = useMemo(
+    () =>
+      buildUserNotifications({
+        appData,
+        currentUserRole,
+        loggedInUnit,
+        loggedInChapel,
+        loggedInTeacher
+      }),
+    [appData, currentUserRole, loggedInUnit, loggedInChapel, loggedInTeacher]
+  );
+  const unreadNotifications = useMemo(
+    () => userNotifications.filter((n) => !seenNotificationIds.has(n.id)),
+    [userNotifications, seenNotificationIds]
+  );
+  const [dismissedBannerUnreadSig, setDismissedBannerUnreadSig] = useState<string | null>(null);
+  const [portalNavTrigger, setPortalNavTrigger] = useState<{
+    nonce: number;
+    subTab?: string;
+    chapelName?: string;
+  } | null>(null);
+
+  const markNotificationRead = useCallback(
+    (id: string) => {
+      setSeenNotificationIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        saveSeenNotificationIds(notifScopeKey, next);
+        return next;
+      });
+    },
+    [notifScopeKey]
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    setSeenNotificationIds((prev) => {
+      const next = new Set(prev);
+      userNotifications.forEach((n) => next.add(n.id));
+      saveSeenNotificationIds(notifScopeKey, next);
+      return next;
+    });
+  }, [notifScopeKey, userNotifications]);
+
+  const handleNotificationClick = useCallback(
+    (item: AppNotificationItem) => {
+      markNotificationRead(item.id);
+      const tgt = item.target;
+      if (tgt.kind === 'community_feed') {
+        openMoreHub('feed');
+        return;
+      }
+      if (tgt.kind === 'admin_view') {
+        if (currentUserRole === 'admin') {
+          setActiveAdminView(tgt.view);
+        }
+        return;
+      }
+      if (tgt.kind === 'children_portal') {
+        if (
+          canNavigateToUnit('children_ministry') ||
+          currentUserRole === 'teacher' ||
+          currentUserRole === 'children_coordinator'
+        ) {
+          handleSelectUnit('children_ministry');
+          setPortalNavTrigger({ nonce: Date.now(), subTab: tgt.subTab });
+        }
+        return;
+      }
+      if (tgt.kind === 'youth_portal') {
+        if (canNavigateToUnit('youth_ministry') || currentUserRole === 'youth_coordinator') {
+          handleSelectUnit('youth_ministry');
+          setPortalNavTrigger({ nonce: Date.now(), subTab: tgt.subTab });
+        }
+        return;
+      }
+      if (tgt.kind === 'chapels_portal') {
+        if (canNavigateToUnit('chapels_dept') || loggedInChapel) {
+          if (!loggedInChapel) {
+            handleSelectUnit('chapels_dept');
+          }
+          setPortalNavTrigger({
+            nonce: Date.now(),
+            subTab: tgt.subTab,
+            chapelName: tgt.chapelName
+          });
+        }
+        return;
+      }
+      if (tgt.kind === 'unit') {
+        if (canNavigateToUnit(tgt.unitId)) {
+          handleSelectUnit(tgt.unitId);
+          setPortalNavTrigger({ nonce: Date.now(), subTab: tgt.subTab });
+        }
+      }
+    },
+    [
+      markNotificationRead,
+      openMoreHub,
+      currentUserRole,
+      canNavigateToUnit,
+      handleSelectUnit,
+      loggedInChapel
+    ]
   );
 
   const handleUpdateDepartmentData = useCallback(
@@ -2756,6 +2888,10 @@ return (
             onToggleSidebar={showSidebar ? () => setIsMobileSidebarOpen(!isMobileSidebarOpen) : undefined}
             onOpenMoreHub={openMoreHub}
             announcementsCount={(appData.announcements || []).length}
+            notifications={userNotifications}
+            seenNotificationIds={seenNotificationIds}
+            onNotificationClick={handleNotificationClick}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           />
 
           {/* Single-Line Scope, Name Script & JSON Menu Bar */}
@@ -2919,6 +3055,64 @@ return (
               )}
             </div>
           )}
+
+          {/* Global Live New-Message Notification Strip (Visible on ALL logged-in pages when unread > 0) */}
+          {appData &&
+            currentUserRole &&
+            unreadNotifications.length > 0 &&
+            (() => {
+              const latest = unreadNotifications[0];
+              const sig = `${unreadNotifications.length}_${latest.id}`;
+              if (dismissedBannerUnreadSig === sig) return null;
+              return (
+                <div className="bg-gradient-to-r from-sky-900 via-blue-900 to-indigo-900 text-white border-b border-sky-400/40 px-3 sm:px-6 py-2 print:hidden text-xs">
+                  <div className="max-w-[1440px] mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-black shrink-0 tabular-nums">
+                        <Bell className="w-3 h-3 shrink-0" />
+                        <span>
+                          {unreadNotifications.length} {t('አዲስ መልዕክት', 'New')}
+                        </span>
+                      </span>
+                      <span className="font-extrabold text-amber-200 whitespace-nowrap shrink-0">
+                        {t(latest.badgeLabelAm, latest.badgeLabelEn)}፦
+                      </span>
+                      <span className="font-bold text-white truncate">{latest.title}</span>
+                      <span className="hidden md:inline text-sky-200 truncate">
+                        · {latest.senderLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleNotificationClick(latest)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black transition cursor-pointer whitespace-nowrap"
+                      >
+                        <span>{t('ክፈት', 'Open')}</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleMarkAllNotificationsRead}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                        title={t('ሁሉንም አንብቤያለሁ', 'Mark all read')}
+                      >
+                        <CheckCheck className="w-3 h-3" />
+                        <span className="hidden sm:inline">{t('አንብቤያለሁ', 'Mark read')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDismissedBannerUnreadSig(sig)}
+                        className="p-1 rounded-lg hover:bg-white/15 text-slate-300 hover:text-white cursor-pointer"
+                        aria-label={t('ዝጋ', 'Dismiss')}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* Annual Age Increment Banner (STRICTLY ADMIN-ONLY) */}
           {appData &&
@@ -3621,6 +3815,7 @@ return (
                     onUpdateDepartmentData={handleUpdateDepartmentData}
                     pageSettings={appData.pageSettings?.childrenMinistry}
                     onUpdatePageSettings={(next) => handleUpdatePageSettings('childrenMinistry', next)}
+                    navigationTrigger={portalNavTrigger}
                   />
                 ) : activeOrgUnit === 'chapels_dept' || loggedInChapel ? (
                   <ChapelsHubPage
@@ -3667,6 +3862,7 @@ return (
                     onUpdateDepartmentData={handleUpdateDepartmentData}
                     pageSettingsMap={appData.pageSettings || {}}
                     onUpdatePageSettings={handleUpdatePageSettings}
+                    navigationTrigger={portalNavTrigger}
                   />
                 ) : activeOrgUnit === 'youth_ministry' && !loggedInChapel ? (
                   <YouthMinistryPortal
@@ -3688,6 +3884,7 @@ return (
                     onSaveYouthPins={handleSaveYouthPins}
                     pageSettings={appData.pageSettings?.youthMinistry}
                     onUpdatePageSettings={(next) => handleUpdatePageSettings('youthMinistry', next)}
+                    navigationTrigger={portalNavTrigger}
                   />
                 ) : (
                   <DepartmentWorkspacePage
@@ -3754,6 +3951,7 @@ return (
                     onSaveSubscriber={handleSaveSubscriber}
                     onDeleteSubscriber={handleDeleteSubscriber}
                     onSaveTelegramSettings={handleSaveTelegramSettings}
+                    navigationTrigger={portalNavTrigger}
                   />
                 )}
                 </Suspense>

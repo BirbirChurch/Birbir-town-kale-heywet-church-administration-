@@ -293,6 +293,7 @@ interface ChildrenMinistryPortalProps {
   ) => void;
   pageSettings?: PageSettingsConfig;
   onUpdatePageSettings?: (next: PageSettingsConfig) => void;
+  navigationTrigger?: { nonce: number; subTab?: string } | null;
 }
 
 export const ChildrenMinistryPortal: React.FC<ChildrenMinistryPortalProps> = (props) => {
@@ -306,7 +307,8 @@ export const ChildrenMinistryPortal: React.FC<ChildrenMinistryPortalProps> = (pr
     loggedInTeacher,
     childrenCoordinatorPin = '5679',
     childrenLeaderPin = '5678',
-    onSaveChildrenPins
+    onSaveChildrenPins,
+    navigationTrigger
   } = props;
 
   const { t, unitName } = useLanguage();
@@ -438,6 +440,14 @@ export const ChildrenMinistryPortal: React.FC<ChildrenMinistryPortalProps> = (pr
       setActiveSubTab(visibleSubTabs[0].id);
     }
   }, [activeSubTab, visibleSubTabs]);
+
+  useEffect(() => {
+    if (!navigationTrigger?.nonce || !navigationTrigger.subTab) return;
+    const target = navigationTrigger.subTab as ChildrenSubTabId;
+    if (visibleSubTabs.some((tItem) => tItem.id === target)) {
+      setActiveSubTab(target);
+    }
+  }, [navigationTrigger?.nonce, navigationTrigger?.subTab, visibleSubTabs]);
 
   const unschooledChildrenCount = useMemo(() => {
     if (resolvedSettings.autoFlagUnschooledChildren === false) return 0;

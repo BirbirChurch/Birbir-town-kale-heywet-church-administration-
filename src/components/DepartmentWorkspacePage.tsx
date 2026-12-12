@@ -73,6 +73,7 @@ import {
   PlanQuarterKey,
   Role,
   SpiritualMember,
+  SpiritualMovementCategory,
   Student,
   Teacher,
   TelegramBotConfig
@@ -145,6 +146,11 @@ const SpiritualAllSectorsLeadersTab = lazyWithRetry(() =>
 );
 const HistoricalLeadersArchiveTab = lazyWithRetry(() =>
   import('./HistoricalLeadersArchiveTab').then((m) => ({ default: m.HistoricalLeadersArchiveTab }))
+);
+const SpiritualMemberMovementsPanel = lazyWithRetry(() =>
+  import('./SpiritualMemberMovementsPanel').then((m) => ({
+    default: m.SpiritualMemberMovementsPanel
+  }))
 );
 const EvangelismParticipationStatsPanel = lazyWithRetry(() =>
   import('./EvangelismParticipationStatsPanel').then((m) => ({
@@ -343,6 +349,11 @@ interface DepartmentWorkspacePageProps {
   onSaveSubscriber?: (sub: Omit<NotificationSubscriber, 'id' | 'createdAt'>) => void;
   onDeleteSubscriber?: (id: number) => void;
   onSaveTelegramSettings?: (next: TelegramBotConfig) => void;
+  navigationTrigger?: {
+    nonce: number;
+    subTab?: string;
+    movementCategory?: SpiritualMovementCategory;
+  } | null;
 }
 
 type SubTabId =
@@ -383,6 +394,7 @@ type SubTabId =
   | 'spiritual_approved'
   | 'all_sector_leaders'
   | 'historical_leaders'
+  | 'spiritual_movements'
   | 'admin_inbox'
   | 'elders_submissions'
   | 'chapel_agreements'
@@ -453,7 +465,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
   onTogglePinAnnouncement,
   onSaveSubscriber,
   onDeleteSubscriber,
-  onSaveTelegramSettings
+  onSaveTelegramSettings,
+  navigationTrigger
 }) => {
   const { t, unitName: getUnitLabel, chapelLabel } = useLanguage();
   const canManageFamilies =
@@ -596,6 +609,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         { value: 'spiritual_master_plan', labelAm: 'ቋሚ የመንፈሳዊ ዘርፍ ዕቅድ', labelEn: 'Master Plan Sheet' },
         { value: 'all_sector_leaders', labelAm: 'የሁሉም ዘርፎች መሪዎች', labelEn: 'All Sectors Leaders' },
         { value: 'historical_leaders', labelAm: 'የየዘመናቱ መሪዎች መዝገብ', labelEn: 'Historical Leaders' },
+        { value: 'spiritual_movements', labelAm: 'በመሸኛ የሚመጡ/የሚወጡ፣ የሚሞቱና ተጋቢዎች', labelEn: 'Transfers, Deceased & Newlyweds' },
         { value: 'spiritual_review', labelAm: 'የቀረቡ ዕቅድ/ሪፖርት/ደብዳቤ', labelEn: 'Pending Review' },
         { value: 'spiritual_approved', labelAm: 'የጸደቁ ሰነዶች ማህደር', labelEn: 'Approved Archive' },
         { value: 'consolidated_plans', labelAm: 'የ10ሩም ቻፕሎች እና ዘርፎች ዕቅድ/ክንውን', labelEn: 'Plans Matrix' }
@@ -927,6 +941,17 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
       setActiveSubTab(savedDef);
     }
   }, [deptPageKey, pageSettingsMap, allowedSubTabValues]);
+
+  const [movementFilterPreset, setMovementFilterPreset] = useState<'all' | SpiritualMovementCategory>('all');
+  useEffect(() => {
+    if (!navigationTrigger?.nonce) return;
+    if (navigationTrigger.subTab) {
+      setActiveSubTab(navigationTrigger.subTab as SubTabId);
+    }
+    if (navigationTrigger.movementCategory) {
+      setMovementFilterPreset(navigationTrigger.movementCategory);
+    }
+  }, [navigationTrigger?.nonce, navigationTrigger?.subTab, navigationTrigger?.movementCategory]);
 
   useEffect(() => {
     if (
@@ -1639,6 +1664,35 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(histRows), 'የየዘመናቱ_መሪዎች');
     }
 
+    if (unitId === 'spiritual_council' && (ws.spiritualMovements || []).length > 0) {
+      const catNames: Record<string, string> = {
+        incoming_transfer: 'በመሸኛ የሚመጡ',
+        outgoing_transfer: 'በመሸኛ የሚወጡ',
+        deceased: 'የሚሞቱ',
+        newlywed: 'አዲስ ተጋቢዎች'
+      };
+      const movRows = [
+        ['የመንፈሳዊ ዘርፍ — በመሸኛ የሚመጡ/የሚወጡ፣ የሚሞቱና አዲስ ተጋቢዎች'],
+        [],
+        ['ተ.ቁ', 'ዓ/ም', 'ምድብ', 'ሙሉ ስም', 'ሙሽራዋ / ተጓዳኝ', 'ጾታ', 'ቻፕል', 'ስልክ', 'ቀን', 'ቤተክርስቲያን / ቦታ', 'ቁጥር / ሁኔታ', 'ማስታወሻ'],
+        ...(ws.spiritualMovements || []).map((sm, idx) => [
+          idx + 1,
+          sm.year || currentYear,
+          catNames[sm.category] || sm.category,
+          sm.personName,
+          sm.spouseName || sm.bereavedFamilyContact || '-',
+          sm.gender || '-',
+          sm.chapel || '-',
+          sm.phone || '-',
+          formatDualDateText(sm.eventDate, '-'),
+          sm.churchName || sm.burialPlace || sm.ceremonyPlace || '-',
+          sm.letterRefNumber || sm.certificateNumber || sm.consolationVisitStatus || '-',
+          sm.notes || '-'
+        ])
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(movRows), 'መሸኛ_ሞት_አዲስ_ተጋቢዎች');
+    }
+
     if (unitId === 'bible_school') {
       if ((ws.bibleSchoolStudents || []).length > 0) {
         const bsStudentRows = [
@@ -1842,6 +1896,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               `Historical Leaders (${(ws.historicalLeaders || []).length})`
             ),
             icon: History
+          },
+          {
+            id: 'spiritual_movements' as SubTabId,
+            label: t(
+              `መሸኛ / ሞት / ተጋቢዎች (${(ws.spiritualMovements || []).length})`,
+              `Transfers / Deceased / Newlyweds (${(ws.spiritualMovements || []).length})`
+            ),
+            icon: ArrowLeftRight
           },
           {
             id: 'spiritual_review' as SubTabId,
@@ -2931,6 +2993,19 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                     <span>{t(`የቤተሰቦች መለያ ኮድ እና አባወራ (${spiritualFamiliesAll.length})`, `Families & Heads (${spiritualFamiliesAll.length})`)}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('spiritual_movements')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-sky-200 hover:bg-sky-100 text-sky-900 text-xs font-bold cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>
+                    {t(
+                      `በመሸኛ / ሞት / ተጋቢዎች (${(ws.spiritualMovements || []).length})`,
+                      `Transfers / Deceased / Newlyweds (${(ws.spiritualMovements || []).length})`
+                    )}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('church_registry')}
@@ -4741,6 +4816,25 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               historicalLeaders: nextRecords
             }))
           }
+        />
+      )}
+
+      {/* Sub-view: Spiritual Council — Incoming/Outgoing Transfers, Deceased & Newlyweds */}
+      {activeSubTab === 'spiritual_movements' && unitId === 'spiritual_council' && (
+        <SpiritualMemberMovementsPanel
+          currentYear={currentYear}
+          records={ws.spiritualMovements || []}
+          onSaveRecords={(nextRecords) =>
+            onUpdateDepartmentData('spiritual_council', (prev) => ({
+              ...prev,
+              spiritualMovements: nextRecords
+            }))
+          }
+          churchMembers={churchMembers}
+          chapelList={chapelList}
+          officialLetters={officialLetters}
+          onAddChurchMember={onAddMember}
+          initialCategoryFilter={movementFilterPreset}
         />
       )}
 

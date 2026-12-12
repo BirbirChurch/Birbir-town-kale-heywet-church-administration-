@@ -765,6 +765,50 @@ export interface BibleSchoolTeacherRecord {
   photoUpdatedAt?: string;
 }
 
+export type SpiritualMovementCategory =
+  | 'incoming_transfer'
+  | 'outgoing_transfer'
+  | 'deceased'
+  | 'newlywed';
+
+export interface SpiritualMemberMovementRecord {
+  id: number;
+  year: string;
+  category: SpiritualMovementCategory;
+  personName: string;
+  gender?: 'ወ' | 'ሴ' | string;
+  age?: number | string;
+  phone?: string;
+  chapel?: string;
+  linkedMemberId?: number;
+  memberCode?: string;
+  familyCount?: number;
+  eventDate: string;
+  // Incoming / Outgoing transfer fields (በመሸኛ የሚመጡ / በመሸኛ የሚወጡ)
+  churchName?: string;
+  letterRefNumber?: string;
+  linkedLetterId?: number;
+  faithfulnessVerified?: string;
+  // Deceased fields (የሚሞቱ)
+  funeralDate?: string;
+  burialPlace?: string;
+  causeOrContext?: string;
+  bereavedFamilyContact?: string;
+  consolationVisitStatus?: string;
+  // Newlywed fields (አዲስ ተጋቢዎች)
+  spouseName?: string;
+  spouseLinkedMemberId?: number;
+  spousePhone?: string;
+  ceremonyPlace?: string;
+  officiatingMinister?: string;
+  counselingCompleted?: boolean;
+  certificateNumber?: string;
+  notes?: string;
+  recordedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface DepartmentWorkspaceData {
   members: DepartmentMemberRecord[];
   activities: DepartmentActivityRecord[];
@@ -773,6 +817,7 @@ export interface DepartmentWorkspaceData {
   leaders?: UnitLeaderRecord[];
   chapelLeaders?: ChapelLeaderRecord[];
   historicalLeaders?: HistoricalLeaderRecord[];
+  spiritualMovements?: SpiritualMemberMovementRecord[];
   hrRecords?: ChurchHRRecord[];
   assetRecords?: ChurchAssetRecord[];
   chapelPlans?: { [chapelName: string]: AnnualPlanItem[] };
