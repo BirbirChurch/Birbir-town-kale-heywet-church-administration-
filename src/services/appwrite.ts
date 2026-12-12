@@ -266,11 +266,14 @@ const isNetworkOrCorsError = (err: unknown): boolean => {
 };
 
 let sessionAttempted = false;
+let sessionVerifiedAt = 0;
+const SESSION_VERIFY_TTL_MS = 5 * 60_000;
 
 const switchToSameOriginAppwriteProxy = (): boolean => {
   if (typeof window === 'undefined' || usingSameOriginProxy) return false;
   usingSameOriginProxy = true;
   sessionAttempted = false;
+  sessionVerifiedAt = 0;
   try {
     client.setEndpoint(`${window.location.origin}/api/appwrite/v1`).setProject(APPWRITE_PROJECT_ID);
     return true;
@@ -341,28 +344,43 @@ export const getCurrentAppwriteUser = async () => {
   }
 };
 
-export const ensureAppwriteSession = async (): Promise<boolean> => {
+export const ensureAppwriteSession = async (forceRefresh = false): Promise<boolean> => {
+  const now = Date.now();
+  if (!forceRefresh && sessionVerifiedAt > 0 && now - sessionVerifiedAt < SESSION_VERIFY_TTL_MS) {
+    return true;
+  }
+
+  const withAuthTimeout = <T>(p: Promise<T>): Promise<T> =>
+    Promise.race([
+      p,
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error('auth_timeout')), 10_000))
+    ]);
+
   try {
-    await account.get();
+    await withAuthTimeout(account.get());
+    sessionVerifiedAt = Date.now();
     return true;
   } catch (getErr) {
     if (isNetworkOrCorsError(getErr) && switchToSameOriginAppwriteProxy()) {
       try {
-        await account.get();
+        await withAuthTimeout(account.get());
+        sessionVerifiedAt = Date.now();
         return true;
       } catch {
         // continue to createAnonymousSession via proxy
       }
     }
-    if (sessionAttempted) return false;
+    if (sessionAttempted && !forceRefresh) return false;
     sessionAttempted = true;
     try {
-      await account.createAnonymousSession();
+      await withAuthTimeout(account.createAnonymousSession());
+      sessionVerifiedAt = Date.now();
       return true;
     } catch (anonErr) {
       if (isNetworkOrCorsError(anonErr) && switchToSameOriginAppwriteProxy()) {
         try {
-          await account.createAnonymousSession();
+          await withAuthTimeout(account.createAnonymousSession());
+          sessionVerifiedAt = Date.now();
           return true;
         } catch {
           return false;
@@ -375,10 +393,14 @@ export const ensureAppwriteSession = async (): Promise<boolean> => {
 };
 
 export const signInAppwriteEmail = async (email: string, password: string) => {
-  return account.createEmailPasswordSession(email, password);
+  const session = await account.createEmailPasswordSession(email, password);
+  sessionVerifiedAt = Date.now();
+  return session;
 };
 
 export const signOutAppwriteSession = async () => {
+  sessionVerifiedAt = 0;
+  sessionAttempted = false;
   try {
     await account.deleteSession('current');
   } catch {
@@ -821,19 +843,36 @@ const upsertAppwriteDocument = async (
   const primaryMode: Exclude<AppwriteDocSchemaMode, 'auto'> =
     activeDocSchemaMode === 'birbir_church1' ? 'birbir_church1' : 'payload';
 
+  const runUpsert = async () => {
+    try {
+      await upsertWithMode(documentId, primaryMode, payloadStr, clientId);
+    } catch (err) {
+      if (
+        err instanceof AppwriteException &&
+        err.code === 400 &&
+        (err.type === 'document_invalid_structure' || String(err.message || '').toLowerCase().includes('unknown attribute'))
+      ) {
+        const altMode: Exclude<AppwriteDocSchemaMode, 'auto'> =
+          primaryMode === 'payload' ? 'birbir_church1' : 'payload';
+        activeDocSchemaMode = altMode;
+        await upsertWithMode(documentId, altMode, payloadStr, clientId);
+        return;
+      }
+      throw err;
+    }
+  };
+
   try {
-    await upsertWithMode(documentId, primaryMode, payloadStr, clientId);
+    await runUpsert();
   } catch (err) {
-    if (
-      err instanceof AppwriteException &&
-      err.code === 400 &&
-      (err.type === 'document_invalid_structure' || String(err.message || '').toLowerCase().includes('unknown attribute'))
-    ) {
-      const altMode: Exclude<AppwriteDocSchemaMode, 'auto'> =
-        primaryMode === 'payload' ? 'birbir_church1' : 'payload';
-      activeDocSchemaMode = altMode;
-      await upsertWithMode(documentId, altMode, payloadStr, clientId);
-      return;
+    if (err instanceof AppwriteException && err.code === 401) {
+      sessionVerifiedAt = 0;
+      sessionAttempted = false;
+      const refreshed = await ensureAppwriteSession(true);
+      if (refreshed) {
+        await runUpsert();
+        return;
+      }
     }
     throw err;
   }
@@ -866,12 +905,28 @@ const gzipTextToUint8Array = async (
     return { bytes: rawBytes, compressed: 'none' };
   }
   try {
-    const cs = new CompressionStream('gzip');
-    const writer = cs.writable.getWriter();
-    await writer.write(rawBytes);
-    await writer.close();
-    const outBuf = await new Response(cs.readable).arrayBuffer();
-    return { bytes: new Uint8Array(outBuf), compressed: 'gzip' };
+    const compressPromise = (async () => {
+      const cs = new CompressionStream('gzip');
+      if (typeof Blob !== 'undefined' && typeof Blob.prototype.stream === 'function') {
+        const copy = new Uint8Array(rawBytes.byteLength);
+        copy.set(rawBytes);
+        const outBuf = await new Response(new Blob([copy]).stream().pipeThrough(cs)).arrayBuffer();
+        return new Uint8Array(outBuf);
+      }
+      // Consume readable concurrently BEFORE writing so large payloads (> stream highWaterMark) never deadlock
+      const outPromise = new Response(cs.readable).arrayBuffer();
+      const writer = cs.writable.getWriter();
+      await writer.write(rawBytes);
+      await writer.close();
+      const outBuf = await outPromise;
+      return new Uint8Array(outBuf);
+    })();
+
+    const gzBytes = await Promise.race([
+      compressPromise,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('gzip_timeout')), 5_000))
+    ]);
+    return { bytes: gzBytes, compressed: 'gzip' };
   } catch {
     return { bytes: rawBytes, compressed: 'none' };
   }
@@ -879,13 +934,18 @@ const gzipTextToUint8Array = async (
 
 const gunzipUint8ArrayToText = async (bytes: Uint8Array, compressed?: string): Promise<string> => {
   if (compressed === 'gzip' && typeof DecompressionStream !== 'undefined') {
-    const ds = new DecompressionStream('gzip');
-    const writer = ds.writable.getWriter();
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
+    const ds = new DecompressionStream('gzip');
+    if (typeof Blob !== 'undefined' && typeof Blob.prototype.stream === 'function') {
+      return await new Response(new Blob([copy]).stream().pipeThrough(ds)).text();
+    }
+    // Consume readable concurrently BEFORE writing so decompressed outputs (> stream highWaterMark) never deadlock
+    const textPromise = new Response(ds.readable).text();
+    const writer = ds.writable.getWriter();
     await writer.write(copy);
     await writer.close();
-    return await new Response(ds.readable).text();
+    return await textPromise;
   }
   return new TextDecoder().decode(bytes);
 };
@@ -958,9 +1018,8 @@ const uploadBucketSnapshotFile = async (
 };
 
 const writeAppDataToAppwrite = async (payload: any): Promise<void> => {
-  const cleanPayload = stripUndefinedForAppwrite(payload);
-  const clientId = String(cleanPayload?._syncMeta?.clientId || CLIENT_SESSION_ID);
-  const fullSerialized = JSON.stringify({ ...cleanPayload, _membersChunkCount: 0 });
+  const clientId = String(payload?._syncMeta?.clientId || CLIENT_SESSION_ID);
+  const fullSerialized = JSON.stringify({ ...payload, _membersChunkCount: 0 });
   const totalBytes = getUtf8ByteLength(fullSerialized);
 
   if (totalBytes <= MAX_DOC_UTF8_BYTES) {
@@ -968,17 +1027,22 @@ const writeAppDataToAppwrite = async (payload: any): Promise<void> => {
     return;
   }
 
-  // Primary ultra-fast path: upload ONE gzipped snapshot file to Appwrite Storage Bucket (~0.4 MB instead of 93 DB rows)
+  // Primary ultra-fast path: upload ONE gzipped snapshot file to Appwrite Storage Bucket (~0.47 MB instead of 4.16 MB)
   const { bytes: gzBytes, compressed } = await gzipTextToUint8Array(fullSerialized);
   if (isAppwriteBucketConfigured()) {
     try {
-      const newFileId = await uploadBucketSnapshotFile(gzBytes, compressed);
+      const newFileId = await Promise.race([
+        uploadBucketSnapshotFile(gzBytes, compressed),
+        new Promise<string>((_, reject) =>
+          setTimeout(() => reject(new Error('bucket_upload_timeout')), 18_000)
+        )
+      ]);
       const manifestStr = JSON.stringify({
         __bucketSnapshot: true,
         fileId: newFileId,
         compressed,
         totalBytes,
-        _syncMeta: cleanPayload._syncMeta || null
+        _syncMeta: payload._syncMeta || null
       });
       await upsertAppwriteDocument(DB_KEY, manifestStr, clientId);
 
@@ -1028,7 +1092,7 @@ const writeAppDataToAppwrite = async (payload: any): Promise<void> => {
       __gzipChunkedPayload: true,
       chunkCount: slices.length,
       totalBytes,
-      _syncMeta: cleanPayload._syncMeta || null
+      _syncMeta: payload._syncMeta || null
     });
     await upsertAppwriteDocument(DB_KEY, manifestStr, clientId);
     lastSyncedRawSliceCount = slices.length;
@@ -1057,7 +1121,7 @@ const writeAppDataToAppwrite = async (payload: any): Promise<void> => {
     __chunkedPayload: true,
     chunkCount: slices.length,
     totalBytes,
-    _syncMeta: cleanPayload._syncMeta || null
+    _syncMeta: payload._syncMeta || null
   });
   await upsertAppwriteDocument(DB_KEY, manifestStr, clientId);
 };
@@ -1087,7 +1151,17 @@ const downloadBucketSnapshotJson = async (fileId: string, compressed?: string): 
         headers['X-Fallback-Cookies'] = cookieFallback;
       }
     }
-    return fetch(url, { headers, credentials: 'include' });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 20_000) : null;
+    try {
+      return await fetch(url, {
+        headers,
+        credentials: 'include',
+        signal: controller?.signal
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   };
 
   let resp: Response;
@@ -1095,7 +1169,7 @@ const downloadBucketSnapshotJson = async (fileId: string, compressed?: string): 
     resp = await doFetch();
   } catch (err) {
     if (isNetworkOrCorsError(err) && switchToSameOriginAppwriteProxy()) {
-      await ensureAppwriteSession();
+      await ensureAppwriteSession(true);
       resp = await doFetch();
     } else {
       throw err;
@@ -1650,6 +1724,7 @@ export const subscribeToAppData = (
 export const reconnectAppwriteSync = (): void => {
   if (!activeSubscriptionHooks) return;
   sessionAttempted = false;
+  sessionVerifiedAt = 0;
   if (activeSubscriptionCleanup) {
     activeSubscriptionCleanup();
     activeSubscriptionCleanup = null;
@@ -1727,6 +1802,17 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
     return false;
   }
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    currentDiagnostic = {
+      ...currentDiagnostic,
+      status: 'offline',
+      totalStudentsLocal: countStudentsInData(data),
+      errorMessage: 'ኢንተርኔት ተቋርጧል፤ መረጃው በLocal Storage ተቀምጧል።'
+    };
+    activeSubscriptionHooks?.onStatusChange('offline', currentDiagnostic);
+    return false;
+  }
+
   const fingerprint = fastHashString(JSON.stringify({ ...data, _syncMeta: undefined }));
   if (
     fingerprint === lastCompletedSyncFingerprint &&
@@ -1749,7 +1835,7 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
     const runSyncWithTimeout = async () => {
       await Promise.race([
         writeAppDataToAppwrite(payload),
-        new Promise<void>((_, reject) => setTimeout(() => reject(new Error('timeout')), 45000))
+        new Promise<void>((_, reject) => setTimeout(() => reject(new Error('timeout')), 60_000))
       ]);
     };
 
@@ -1770,23 +1856,24 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
           }
         }
         refreshAppwriteRuntimeBindings();
-        await ensureAppwriteSession();
+        await ensureAppwriteSession(true);
         await runSyncWithTimeout();
       } else if (isNetworkOrCorsError(firstErr) && switchToSameOriginAppwriteProxy()) {
-        await ensureAppwriteSession();
+        await ensureAppwriteSession(true);
         await runSyncWithTimeout();
       } else {
         const errCode = firstErr instanceof AppwriteException ? firstErr.code : 0;
         const msg = (firstErr instanceof Error ? firstErr.message : String(firstErr || '')).toLowerCase();
         const isTransient =
+          errCode === 401 ||
           errCode === 429 ||
           errCode >= 500 ||
           isNetworkOrCorsError(firstErr) ||
           msg.includes('timeout') ||
           msg.includes('abort');
         if (isTransient) {
-          await new Promise((r) => setTimeout(r, 1500));
-          await ensureAppwriteSession();
+          await new Promise((r) => setTimeout(r, 1200));
+          await ensureAppwriteSession(errCode === 401);
           await runSyncWithTimeout();
         } else {
           throw firstErr;

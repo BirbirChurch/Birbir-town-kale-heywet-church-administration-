@@ -2741,7 +2741,7 @@ export function createApiApp(): express.Express {
       }
 
       const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => controller.abort(), 45_000);
+      const timeoutHandle = setTimeout(() => controller.abort(), 30_000);
 
       try {
         const hasBody =
@@ -2777,6 +2777,11 @@ export function createApiApp(): express.Express {
             : [];
         if (setCookieHeader.length > 0) {
           res.setHeader('set-cookie', setCookieHeader);
+        }
+
+        if (upstream.status === 204 || upstream.status === 304) {
+          res.status(upstream.status).end();
+          return;
         }
 
         const buf = Buffer.from(await upstream.arrayBuffer());
