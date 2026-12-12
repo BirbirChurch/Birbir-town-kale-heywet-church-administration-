@@ -2,6 +2,8 @@ export type Role = 'admin' | 'children_coordinator' | 'youth_coordinator' | 'lea
 
 export interface Teacher {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   assignedClass: string;
   assignedSubject?: string;
@@ -16,6 +18,8 @@ export interface Teacher {
 
 export interface Student {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   age: number | string;
   gender: string;
@@ -48,6 +52,8 @@ export interface AbsenteeRecord {
 
 export interface ChoirMember {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   age: number | string;
   gender: string;
@@ -61,6 +67,8 @@ export interface ChoirMember {
 
 export interface SpiritualMember {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   age: number | string;
   gender: string;
@@ -132,6 +140,7 @@ export interface WeekDatesData {
 
 export interface ChurchChild {
   id: number;
+  linkedMemberId?: number;
   memberCode?: string; // የአባል መለያ ኮድ (ምሳሌ፦ ብከቃሕቤክኤልሮኢ 0001)
   familyCode?: string; // የቤተሰብ መለያ ኮድ
   name: string; // የልጁ ሙሉ ስም
@@ -157,6 +166,33 @@ export type WomenHouseholdCategory = 'married' | 'female_head' | 'other';
 
 export type EvangelismMemberStatus = 'paying' | 'unpaid' | 'discontinued' | 'not_member';
 
+export type ChurchMemberActivityCategory =
+  | 'ministry'
+  | 'education'
+  | 'leadership'
+  | 'evangelism'
+  | 'compassion'
+  | 'movement'
+  | 'award'
+  | 'work'
+  | 'registry';
+
+export interface ChurchMemberSectorLinkRecord {
+  id: string;
+  category: ChurchMemberActivityCategory;
+  sectorId: string;
+  sectorLabel: string;
+  placeOrChapel?: string;
+  serviceOrProgramType?: string;
+  roleOrTitle?: string;
+  status?: string;
+  periodOrYear?: string;
+  date?: string;
+  detailNote?: string;
+  sourceCollection: string;
+  sourceRecordId?: number;
+}
+
 export interface ChurchMember {
   id: number;
   memberCode?: string; // የአባል መለያ ኮድ (ምሳሌ፦ ብከቃሕቤክኤልሮኢ 0001)
@@ -181,6 +217,8 @@ export interface ChurchMember {
   serviceRoles?: string[]; // በቤተክርስቲያኒቱ አገልግሎቶች ላይ የተሰማራበት ድርሻ (መሪ፣ መዘምራን፣ የመዝሙር መሪ፣ ዲያቆን...)
   evangelismStatus?: EvangelismMemberStatus; // የወንጌል አገልግሎት አባልነትና የክፍያ ሁኔታ
   spiritualCourses?: string[]; // በቤተክርስቲያኒቱ እየተማረ ያለው መንፈሳዊ ትምህርት (መቅህማ፣ BTCP፣ መጽሐፍ ቅዱስ ት/ቤት...)
+  linkedSectorIds?: string[]; // ከሁሉም ዘርፎች የተገናኙ የዘርፍ መለያዎች
+  linkedSectorRecords?: ChurchMemberSectorLinkRecord[]; // በሁሉም ዘርፎች/ቦታዎች የሰራቸውና የተማራቸው ዝርዝር መረጃዎች
   sheetName?: string; // የኤክሴል ሺት ስም
   registeredDate?: string;
   photoDataUrl?: string;
@@ -213,6 +251,8 @@ export type OrgUnitId =
 
 export interface DepartmentMemberRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender: 'ወ' | 'ሴ' | string;
   age?: number | string;
@@ -457,6 +497,8 @@ export interface ChurchAssetRecord {
 
 export interface YouthGroupMemberRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender: 'ወ' | 'ሴ' | string;
   age?: number | string;
@@ -478,6 +520,8 @@ export type BeneficiarySupportType = 'permanent' | 'temporary';
 
 export interface CompassionBeneficiaryRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   supportType: BeneficiarySupportType; // 'permanent' = ቋሚ ተረጂ | 'temporary' = ጊዜያዊ ተረጂ
   name: string;
   gender: 'ወ' | 'ሴ' | string;
@@ -502,6 +546,8 @@ export type MissionaryScope = 'international' | 'national' | 'regional' | 'local
 
 export interface EvangelismMissionaryRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   scope: MissionaryScope; // international | national | regional | local
   name: string;
   gender: 'ወ' | 'ሴ' | string;
@@ -637,6 +683,8 @@ export interface ChildCompassionRecord {
 
 export interface UnitLeaderRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender: 'ወ' | 'ሴ' | string;
   roleTitle: string;
@@ -664,6 +712,8 @@ export type ChapelLeaderCategoryId =
 
 export interface ChapelLeaderRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   chapel: string;
   category: ChapelLeaderCategoryId;
   name: string;
@@ -681,6 +731,8 @@ export interface ChapelLeaderRecord {
 
 export interface HistoricalLeaderRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender: 'ወ' | 'ሴ' | string;
   serviceYear: string;
@@ -722,6 +774,7 @@ export interface BibleSchoolStudentRecord {
   id: number;
   studentCode?: string;
   linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender: 'ወ' | 'ሴ' | string;
   age?: number | string;
@@ -745,6 +798,7 @@ export interface BibleSchoolStudentRecord {
 export interface BibleSchoolTeacherRecord {
   id: number;
   linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender: 'ወ' | 'ሴ' | string;
   phone?: string;
@@ -763,6 +817,22 @@ export interface BibleSchoolTeacherRecord {
   photoStorageKey?: string;
   photoName?: string;
   photoUpdatedAt?: string;
+}
+
+export interface BibleSchoolCourseRecord {
+  id: number;
+  courseCode?: string;
+  title: string;
+  titleEn?: string;
+  program: 'degree' | 'diploma' | 'both';
+  yearLevel?: string;
+  semester?: BibleSchoolSemesterKey;
+  creditHours?: number;
+  instructorName?: string;
+  category?: string;
+  description?: string;
+  status: string;
+  updatedAt?: string;
 }
 
 export type SpiritualMovementCategory =
@@ -850,6 +920,7 @@ export interface DepartmentWorkspaceData {
   bibleSchoolStudents?: BibleSchoolStudentRecord[];
   bibleSchoolFeeDecisions?: BibleSchoolSemesterFeeDecision[];
   bibleSchoolTeachers?: BibleSchoolTeacherRecord[];
+  bibleSchoolCourses?: BibleSchoolCourseRecord[];
   childrenInternalBylaws?: string;
   childrenAcademicAwards?: ChildAcademicAwardRecord[];
   childrenCharterSeeded?: boolean;
@@ -973,6 +1044,8 @@ export interface SectorPerformanceAgreementData {
 
 export interface ChildAcademicAwardRecord {
   id: number;
+  linkedMemberId?: number;
+  memberCode?: string;
   year: string;
   studentName: string;
   gender: 'ወ' | 'ሴ' | string;

@@ -47,7 +47,8 @@ import {
   KeyRound,
   LogIn,
   Crown,
-  Landmark
+  Landmark,
+  BookOpen
 } from 'lucide-react';
 import {
   AnnualPlanItem,
@@ -369,6 +370,7 @@ type SubTabId =
   | 'bible_students'
   | 'bible_fee_decisions'
   | 'bible_teachers'
+  | 'bible_courses'
   | 'leaders'
   | 'members'
   | 'activities'
@@ -722,7 +724,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
       tabOptions.push(
         { value: 'bible_students', labelAm: 'የድግሪ እና የድፕሎማ ተማሪዎች ስም ዝርዝር', labelEn: 'Degree & Diploma Students' },
         { value: 'bible_fee_decisions', labelAm: 'የሰሚስተሩ ክፍያ ውሳኔ', labelEn: 'Semester Fee Decisions' },
-        { value: 'bible_teachers', labelAm: 'የትምህርት ቤት መምህራን ፕሮፋይል', labelEn: 'Bible School Teachers Profile' }
+        { value: 'bible_teachers', labelAm: 'የትምህርት ቤት መምህራን ፕሮፋይል', labelEn: 'Bible School Teachers Profile' },
+        { value: 'bible_courses', labelAm: 'የትምህርት ዓይነቶች (Courses)', labelEn: 'Courses & Subjects' }
       );
     }
     if (unitId === 'spiritual_council' || unitId === 'admin_finance' || unitId === 'elders_council') {
@@ -1756,6 +1759,27 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         ];
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bsTeacherRows), 'የትቤት_መምህራን_ፕሮፋይል');
       }
+      if ((ws.bibleSchoolCourses || []).length > 0) {
+        const bsCourseRows = [
+          [`የመጽሐፍ ቅዱስ ትምህርት ቤት — የትምህርት ዓይነቶች ዝርዝር (${currentYear} ዓ/ም)`],
+          [],
+          ['ተ.ቁ', 'ኮድ', 'የትምህርት ስም', 'English Title', 'ፕሮግራም', 'ዓመት', 'ሰሚስተር', 'ክሬዲት ሰዓት', 'መምህር', 'ዘርፍ', 'ሁኔታ'],
+          ...(ws.bibleSchoolCourses || []).map((c, idx) => [
+            idx + 1,
+            c.courseCode || '-',
+            c.title,
+            c.titleEn || '-',
+            c.program === 'both' ? 'ድግሪና ድፕሎማ' : c.program === 'degree' ? 'ድግሪ' : 'ድፕሎማ',
+            c.yearLevel || '-',
+            c.semester || '-',
+            c.creditHours ?? '-',
+            c.instructorName || '-',
+            c.category || '-',
+            c.status
+          ])
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bsCourseRows), 'የትምህርት_ዓይነቶች');
+      }
     }
 
     XLSX.writeFile(wb, `${unit.name}_${currentYear}.xlsx`);
@@ -2210,6 +2234,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               `Teachers Profile (${(ws.bibleSchoolTeachers || []).length})`
             ),
             icon: UserCheck
+          },
+          {
+            id: 'bible_courses' as SubTabId,
+            label: t(
+              `የትምህርት ዓይነቶች (${(ws.bibleSchoolCourses || []).length})`,
+              `Courses (${(ws.bibleSchoolCourses || []).length})`
+            ),
+            icon: BookOpen
           }
         ]
       : []),
@@ -2477,7 +2509,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <div className="text-[11px] font-semibold text-slate-500 tabular-nums">
                   {t('ድግሪ', 'Deg')} {(ws.bibleSchoolStudents || []).filter((s) => s.program === 'degree').length} ·{' '}
                   {t('ድፕሎማ', 'Dip')} {(ws.bibleSchoolStudents || []).filter((s) => s.program === 'diploma').length} ·{' '}
-                  {t('መምህራን', 'Instructors')} {(ws.bibleSchoolTeachers || []).length}
+                  {t('መምህራን', 'Instructors')} {(ws.bibleSchoolTeachers || []).length} ·{' '}
+                  {t('ትምህርቶች', 'Courses')} {(ws.bibleSchoolCourses || []).length}
                 </div>
               </>
             ) : (
@@ -4993,23 +5026,27 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         />
       )}
 
-      {/* Sub-view: Bible School Modules (Students, Semester Fee Decisions, Teachers Profile) */}
+      {/* Sub-view: Bible School Modules (Students, Semester Fee Decisions, Teachers Profile, Courses) */}
       {unitId === 'bible_school' &&
         (activeSubTab === 'bible_students' ||
           activeSubTab === 'bible_fee_decisions' ||
-          activeSubTab === 'bible_teachers') && (
+          activeSubTab === 'bible_teachers' ||
+          activeSubTab === 'bible_courses') && (
           <BibleSchoolWorkspacePanel
             mode={
               activeSubTab === 'bible_students'
                 ? 'students'
                 : activeSubTab === 'bible_fee_decisions'
                 ? 'fee_decisions'
-                : 'teachers'
+                : activeSubTab === 'bible_teachers'
+                ? 'teachers'
+                : 'courses'
             }
             currentYear={currentYear}
             students={ws.bibleSchoolStudents || []}
             feeDecisions={ws.bibleSchoolFeeDecisions || []}
             teachers={ws.bibleSchoolTeachers || []}
+            courses={ws.bibleSchoolCourses || []}
             finances={ws.finances || []}
             churchMembers={churchMembers}
             hrRecords={departmentDataMap.admin_finance?.hrRecords || []}
@@ -5031,6 +5068,12 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               onUpdateDepartmentData('bible_school', (prev) => ({
                 ...prev,
                 bibleSchoolTeachers: next
+              }))
+            }
+            onSaveCourses={(next) =>
+              onUpdateDepartmentData('bible_school', (prev) => ({
+                ...prev,
+                bibleSchoolCourses: next
               }))
             }
             onAddFinanceEntry={(entry) =>

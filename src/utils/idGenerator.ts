@@ -39,6 +39,7 @@ import {
 } from './hrMemberMatcher';
 import { syncMissionariesToHR } from './missionaryHrSync';
 import { normalizeAmharicSearchText } from './amharicSearchAndChapel';
+import { syncAllSectorsToChurchDatabase } from './unifiedMemberSync';
 
 let _lastUniqueId = Math.max(Date.now(), 1792849000000);
 
@@ -456,6 +457,12 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
         ? ws.bibleSchoolTeachers.map((bt) => {
             const checkedId = ensureUniqueId(bt?.id);
             return checkedId !== bt?.id ? { ...bt, id: checkedId } : bt;
+          })
+        : undefined,
+      bibleSchoolCourses: Array.isArray(ws.bibleSchoolCourses)
+        ? ws.bibleSchoolCourses.map((bc) => {
+            const checkedId = ensureUniqueId(bc?.id);
+            return checkedId !== bc?.id ? { ...bc, id: checkedId } : bc;
           })
         : undefined,
       childrenInternalBylaws:
@@ -1241,63 +1248,68 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
     modified = true;
   }
 
-  if (!modified) {
+  const baseResult: AppData = modified
+    ? {
+        ...data,
+        years: mergedYears,
+        ageReferenceYear: typeof data.ageReferenceYear === 'number' && data.ageReferenceYear > 1990 ? data.ageReferenceYear : 2017,
+        pins: {
+          admin: data.pins?.admin || '1234',
+          leader: mergedUnitPins.children_ministry || data.pins?.leader || '5678',
+          childrenCoordinator: data.pins?.childrenCoordinator || '5679',
+          youthCoordinator: data.pins?.youthCoordinator || '3214',
+          chapels: mergedChapelPins,
+          units: mergedUnitPins
+        },
+        weeklyAttendance: sanitizedWeeklyAttendance,
+        weekDates: data.weekDates || {},
+        classSubjects: sanitizedClassSubjects,
+        students: sanitizedStudents,
+        attendance: sanitizedAttendance,
+        choirGroups: mergedChoirGroups,
+        choirMembers: sanitizedChoir,
+        spiritualGroups: mergedSpiritualGroups,
+        spiritualMembers: sanitizedSpiritual,
+        teachers: ensuredTeachers,
+        plans: finalSanitizedPlans,
+        chapels: DEFAULT_CHAPELS,
+        churchChildren: sanitizedChurchChildren,
+        churchMembers: sanitizedChurchMembers,
+        departmentData: sanitizedDepartmentData,
+        submissions: sanitizedSubmissions,
+        planDispatches: sanitizedPlanDispatches,
+        officialLetters: sanitizedOfficialLetters,
+        governance: sanitizedGovernance,
+        failedLoginAttempts: sanitizedFailedLoginAttempts,
+        blockedBrowsers: sanitizedBlockedBrowsers,
+        pageSettings:
+          data.pageSettings && typeof data.pageSettings === 'object' ? data.pageSettings : {},
+        announcements: sanitizedAnnouncements,
+        notificationSubscribers: sanitizedNotificationSubscribers,
+        telegramSettings:
+          data.telegramSettings && typeof data.telegramSettings === 'object'
+            ? {
+                ...data.telegramSettings,
+                botUsername:
+                  (data.telegramSettings.botUsername || '').trim().replace(/^@/, '') ||
+                  DEFAULT_TELEGRAM_BOT_USERNAME
+              }
+            : {
+                botUsername: DEFAULT_TELEGRAM_BOT_USERNAME,
+                channelOrGroupChatId: '',
+                autoBroadcastAnnouncements: true,
+                allowPublicFinancialSummary: true
+              }
+      }
+    : data;
+
+  const unified = syncAllSectorsToChurchDatabase(baseResult, generateUniqueId);
+
+  if (!modified && !unified.changed) {
     _sanitizedAppDataCache.add(data);
     return data;
   }
 
-  const sanitizedResult: AppData = {
-    ...data,
-    years: mergedYears,
-    ageReferenceYear: typeof data.ageReferenceYear === 'number' && data.ageReferenceYear > 1990 ? data.ageReferenceYear : 2017,
-    pins: {
-      admin: data.pins?.admin || '1234',
-      leader: mergedUnitPins.children_ministry || data.pins?.leader || '5678',
-      childrenCoordinator: data.pins?.childrenCoordinator || '5679',
-      youthCoordinator: data.pins?.youthCoordinator || '3214',
-      chapels: mergedChapelPins,
-      units: mergedUnitPins
-    },
-    weeklyAttendance: sanitizedWeeklyAttendance,
-    weekDates: data.weekDates || {},
-    classSubjects: sanitizedClassSubjects,
-    students: sanitizedStudents,
-    attendance: sanitizedAttendance,
-    choirGroups: mergedChoirGroups,
-    choirMembers: sanitizedChoir,
-    spiritualGroups: mergedSpiritualGroups,
-    spiritualMembers: sanitizedSpiritual,
-    teachers: ensuredTeachers,
-    plans: finalSanitizedPlans,
-    chapels: DEFAULT_CHAPELS,
-    churchChildren: sanitizedChurchChildren,
-    churchMembers: sanitizedChurchMembers,
-    departmentData: sanitizedDepartmentData,
-    submissions: sanitizedSubmissions,
-    planDispatches: sanitizedPlanDispatches,
-    officialLetters: sanitizedOfficialLetters,
-    governance: sanitizedGovernance,
-    failedLoginAttempts: sanitizedFailedLoginAttempts,
-    blockedBrowsers: sanitizedBlockedBrowsers,
-    pageSettings:
-      data.pageSettings && typeof data.pageSettings === 'object' ? data.pageSettings : {},
-    announcements: sanitizedAnnouncements,
-    notificationSubscribers: sanitizedNotificationSubscribers,
-    telegramSettings:
-      data.telegramSettings && typeof data.telegramSettings === 'object'
-        ? {
-            ...data.telegramSettings,
-            botUsername:
-              (data.telegramSettings.botUsername || '').trim().replace(/^@/, '') ||
-              DEFAULT_TELEGRAM_BOT_USERNAME
-          }
-        : {
-            botUsername: DEFAULT_TELEGRAM_BOT_USERNAME,
-            channelOrGroupChatId: '',
-            autoBroadcastAnnouncements: true,
-            allowPublicFinancialSummary: true
-          }
-  };
-  _sanitizedAppDataCache.add(sanitizedResult);
-  return sanitizedResult;
+  _sanitizedAppDataCache.add(unified.data);
+  return unified.data;
 };

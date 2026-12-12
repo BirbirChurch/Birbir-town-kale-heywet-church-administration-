@@ -27,7 +27,8 @@ import {
   Languages,
   BookOpen,
   Award,
-  Plus
+  Plus,
+  FolderOpen
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -49,6 +50,7 @@ import {
   SundaySchoolIndexStructure
 } from './ChurchChildrenTab';
 import { DEFAULT_CHAPELS } from '../constants/initialData';
+import { CHURCH_ORG_UNITS } from '../constants/churchStructure';
 import { NameCrossReferenceModal } from './NameCrossReferenceModal';
 import { AnnualAgeIncrementModal } from './AnnualAgeIncrementModal';
 import { ActionMenuBar, ActionMenuItem } from './CompactMenuTabBar';
@@ -95,6 +97,7 @@ import {
 } from '../utils/memberMinistryProfile';
 import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
+import { MemberUnifiedProfileModal } from './MemberUnifiedProfileModal';
 
 interface ChurchMasterTabProps {
   currentYear: string;
@@ -187,6 +190,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   const [selectedServiceRoleFilter, setSelectedServiceRoleFilter] = useState<string>('all');
   const [selectedEvangelismFilter, setSelectedEvangelismFilter] = useState<'all' | EvangelismMemberStatus>('all');
   const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>('all');
+  const [selectedSectorFilter, setSelectedSectorFilter] = useState<string>('all');
+  const [selectedProfileMemberId, setSelectedProfileMemberId] = useState<number | null>(null);
   const [isNameCompareModalOpen, setIsNameCompareModalOpen] = useState<boolean>(false);
   const [isAgeModalOpen, setIsAgeModalOpen] = useState<boolean>(false);
   const [excelBaselineYear, setExcelBaselineYear] = useState<number>(2017);
@@ -384,7 +389,9 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         evangelismStatus: m.evangelismStatus || ('not_member' as EvangelismMemberStatus),
         evangelismFromDept: false,
         spiritualCourses: m.spiritualCourses || [],
-        autoSpiritualCourses: []
+        autoSpiritualCourses: [],
+        linkedSectorRecords: m.linkedSectorRecords || [],
+        linkedSectorIds: m.linkedSectorIds || []
       };
 
       return {
@@ -400,6 +407,32 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
       };
     });
   }, [effectiveMembers, sundaySchoolIndex, currentYear, memberMinistryProfileMap]);
+
+  const availableSectorOptions = useMemo(() => {
+    const labelById = new Map<string, string>(
+      CHURCH_ORG_UNITS.map((u) => [u.id, u.name])
+    );
+    const countsById = new Map<string, number>();
+    churchMembersWithStatus.forEach((m) => {
+      const seenForMember = new Set<string>();
+      (m.profile.linkedSectorRecords || []).forEach((rec) => {
+        if (!labelById.has(rec.sectorId)) {
+          labelById.set(rec.sectorId, rec.sectorLabel);
+        }
+        if (!seenForMember.has(rec.sectorId)) {
+          seenForMember.add(rec.sectorId);
+          countsById.set(rec.sectorId, (countsById.get(rec.sectorId) || 0) + 1);
+        }
+      });
+    });
+    return Array.from(countsById.entries())
+      .map(([id, count]) => ({
+        id,
+        label: labelById.get(id) || id,
+        count
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [churchMembersWithStatus]);
 
   // Chapel-scoped members (used for Spiritual/Education/Occupation stats so clicking a category filters the directory without hiding other categories)
   const chapelScopedMembers = useMemo(() => {
@@ -418,8 +451,22 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   // Filtered members list
   const filteredMembers = useMemo(() => {
     return churchMembersWithStatus.filter((m) => {
-      // Search term (Amharic homophones, multi-word names, phones, chapels, service roles, courses)
+      // Search term (Amharic homophones, multi-word names, phones, chapels, service roles, courses, cross-sector records)
       if (searchTerm.trim()) {
+        const sectorSearchText = (m.profile.linkedSectorRecords || [])
+          .map((r) =>
+            [
+              r.sectorLabel,
+              r.placeOrChapel,
+              r.serviceOrProgramType,
+              r.roleOrTitle,
+              r.status,
+              r.detailNote
+            ]
+              .filter(Boolean)
+              .join(' ')
+          )
+          .join(' ');
         const matchedSearch = matchesAmharicSearch(
           searchTerm,
           m.memberCode,
@@ -436,7 +483,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           m.occupation,
           m.profile.serviceRoles.join(' '),
           m.profile.spiritualCourses.join(' '),
-          EVANGELISM_MASTER_STATUS_META[m.profile.evangelismStatus].am
+          EVANGELISM_MASTER_STATUS_META[m.profile.evangelismStatus].am,
+          sectorSearchText
         );
         if (!matchedSearch) return false;
       }
@@ -525,6 +573,18 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         }
       }
 
+      // Sector Participation filter
+      if (selectedSectorFilter !== 'all') {
+        const links = m.profile.linkedSectorRecords || [];
+        if (selectedSectorFilter === 'has_any_sector') {
+          if (links.length === 0) return false;
+        } else if (selectedSectorFilter === 'none_sector') {
+          if (links.length > 0) return false;
+        } else {
+          if (!m.profile.linkedSectorIds.includes(selectedSectorFilter)) return false;
+        }
+      }
+
       // Education Level & Occupation Category Filters
       if (selectedEducationKey !== 'all') {
         if (normalizeMemberCategoryValue(m.educationLevel, 'education').key !== selectedEducationKey) return false;
@@ -546,6 +606,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     selectedServiceRoleFilter,
     selectedEvangelismFilter,
     selectedCourseFilter,
+    selectedSectorFilter,
     selectedEducationKey,
     selectedOccupationKey
   ]);
@@ -563,6 +624,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     selectedServiceRoleFilter,
     selectedEvangelismFilter,
     selectedCourseFilter,
+    selectedSectorFilter,
     selectedEducationKey,
     selectedOccupationKey,
     pageSize
@@ -745,6 +807,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
       ...(activeNameMode === 'both' ? ['Parent / Head Name (English)'] : []),
       'የወላጅ/አባል ስልክ ቁጥር',
       'መኖሪያ ቀበሌ/መንደር',
+      'የተሳተፈባቸው ዘርፎች',
+      'የተያያዙ መዝገቦች ብዛት',
       'የኤክሴል ሺት'
     ];
 
@@ -762,6 +826,9 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
       const ageDisplay = m.age !== undefined && m.age !== null && String(m.age).trim() !== '' ? m.age : '-';
       const enName = transliterateAmharicToEnglish(m.name);
       const enParent = m.parentName ? transliterateAmharicToEnglish(m.parentName) : '-';
+      const sectorNames = Array.from(
+        new Set((m.profile.linkedSectorRecords || []).map((r) => r.sectorLabel))
+      );
 
       return [
         idx + 1,
@@ -785,6 +852,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         ...(activeNameMode === 'both' ? [enParent] : []),
         m.phone || '-',
         m.residence || '-',
+        sectorNames.length > 0 ? sectorNames.join('፣ ') : '-',
+        m.profile.linkedSectorRecords.length,
         m.sheetName || '-'
       ];
     });
@@ -897,6 +966,48 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
       ['', 'ጠቅላላ ድምር', detailed.totalMembers.male, detailed.totalMembers.female, detailed.totalMembers.total, totalLen > 0 ? '100%' : '0%']
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(occRows), 'የስራ_ዓይነት_ዝርዝር');
+
+    const sectorDetailRows: (string | number)[][] = [
+      ['በየዘርፉ የተመዘገቡ አገልግሎቶች፣ ትምህርቶችና ክንውኖች (ከዋናው መረጃ ቋት ጋር የተያያዘ)'],
+      [],
+      [
+        'ተ.ቁ',
+        'መለያ ኮድ',
+        'ሙሉ ስም',
+        'አጥቢያ (ቻፕል)',
+        'ዘርፍ',
+        'ቦታ',
+        'አገልግሎት / ትምህርት ዓይነት',
+        'ድርሻ / ሁኔታ',
+        'ዓመት / ቀን',
+        'ዝርዝር ማስታወሻ'
+      ]
+    ];
+    let sRowNum = 0;
+    filteredMembers.forEach((m) => {
+      (m.profile.linkedSectorRecords || []).forEach((rec) => {
+        sRowNum++;
+        sectorDetailRows.push([
+          sRowNum,
+          m.memberCode || '-',
+          m.name,
+          m.chapel || '-',
+          rec.sectorLabel,
+          rec.placeOrChapel || '-',
+          rec.serviceOrProgramType || '-',
+          [rec.roleOrTitle, rec.status].filter(Boolean).join(' · ') || '-',
+          rec.date || rec.periodOrYear || '-',
+          rec.detailNote || '-'
+        ]);
+      });
+    });
+    if (sRowNum > 0) {
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.aoa_to_sheet(sectorDetailRows),
+        'የሁሉም_ዘርፍ_ተሳትፎ_ዝርዝር'
+      );
+    }
 
     XLSX.writeFile(wb, `የብርብር_ቤተክርስቲያን_አጠቃላይ_መረጃ_ቋት_${currentYear}.xlsx`);
   };
@@ -2007,8 +2118,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           </div>
         </div>
 
-        {/* Second Filter Row: Service Roles, Evangelism Status & Enrolled Spiritual Education */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* Second Filter Row: Service Roles, Evangelism Status, Enrolled Spiritual Education & Cross-Sector Link */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="flex items-center gap-1.5">
             <Award className="w-4 h-4 text-indigo-600 shrink-0" />
             <select
@@ -2060,6 +2171,25 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
               <option value="none">— በመንፈሳዊ ትምህርት ያልተመዘገቡ</option>
             </select>
           </div>
+
+          <div className="flex items-center gap-1.5">
+            <FolderOpen className="w-4 h-4 text-blue-700 shrink-0" />
+            <select
+              value={selectedSectorFilter}
+              onChange={(e) => setSelectedSectorFilter(e.target.value)}
+              className="w-full py-2 px-2.5 text-base sm:text-xs border border-slate-200 rounded-xl bg-white font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              aria-label="በዘርፍ ተሳትፎ አጣራ"
+            >
+              <option value="all">የተሳተፈበት ዘርፍ (ሁሉም)</option>
+              <option value="has_any_sector">✓ በማንኛውም ዘርፍ የተመዘገቡ</option>
+              {availableSectorOptions.map((sec) => (
+                <option key={`sec_opt_${sec.id}`} value={sec.id}>
+                  {sec.label} ({sec.count})
+                </option>
+              ))}
+              <option value="none_sector">— ከሌላ ዘርፍ ያልተያያዙ</option>
+            </select>
+          </div>
         </div>
 
         <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 flex-wrap">
@@ -2108,6 +2238,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
               selectedServiceRoleFilter !== 'all' ||
               selectedEvangelismFilter !== 'all' ||
               selectedCourseFilter !== 'all' ||
+              selectedSectorFilter !== 'all' ||
               selectedEducationKey !== 'all' ||
               selectedOccupationKey !== 'all') && (
               <button
@@ -2124,6 +2255,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                   setSelectedServiceRoleFilter('all');
                   setSelectedEvangelismFilter('all');
                   setSelectedCourseFilter('all');
+                  setSelectedSectorFilter('all');
                   setSelectedEducationKey('all');
                   setSelectedOccupationKey('all');
                 }}
@@ -2140,9 +2272,19 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           sundaySchoolFilter !== 'all' ||
           selectedServiceRoleFilter !== 'all' ||
           selectedEvangelismFilter !== 'all' ||
-          selectedCourseFilter !== 'all') && (
+          selectedCourseFilter !== 'all' ||
+          selectedSectorFilter !== 'all') && (
           <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-700">
             <span className="text-slate-500">ንቁ ማጣሪያዎች፦</span>
+            {selectedSectorFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedSectorFilter('all')}
+                className="px-2 py-0.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-900 cursor-pointer"
+              >
+                ዘርፍ ✕
+              </button>
+            )}
             {sundaySchoolFilter !== 'all' && (
               <button
                 type="button"
@@ -2325,7 +2467,14 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                                   />
                                   <div>
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span>{activeNameMode === 'en' ? transliterateAmharicToEnglish(m.name) : m.name}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedProfileMemberId(m.id)}
+                                        className="text-left hover:text-blue-700 hover:underline cursor-pointer"
+                                        title="በሁሉም ዘርፎች ያለውን ሙሉ መረጃ ለማየት ይጫኑ"
+                                      >
+                                        {activeNameMode === 'en' ? transliterateAmharicToEnglish(m.name) : m.name}
+                                      </button>
                                       {isChild && (
                                         <span className="bg-amber-100 text-amber-900 font-black text-[9px] px-1.5 py-0.2 rounded-full border border-amber-300">
                                           ልጅ (0-14)
@@ -2341,6 +2490,18 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                                       <div className="text-[11px] font-semibold text-indigo-700 mt-0.5">
                                         {transliterateAmharicToEnglish(m.name)}
                                       </div>
+                                    )}
+                                    {m.profile.linkedSectorRecords.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedProfileMemberId(m.id)}
+                                        className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer tabular-nums"
+                                      >
+                                        <FolderOpen className="w-3 h-3 shrink-0" />
+                                        <span>
+                                          {m.profile.linkedSectorIds.length} ዘርፍ · {m.profile.linkedSectorRecords.length} መዝገብ
+                                        </span>
+                                      </button>
                                     )}
                                   </div>
                                 </div>
@@ -2474,6 +2635,14 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                               </td>
                               <td className="py-2 px-3 text-center">
                                 <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedProfileMemberId(m.id)}
+                                    className="px-2 py-1 text-[10px] font-bold bg-blue-50 text-blue-800 hover:bg-blue-100 rounded border border-blue-200 cursor-pointer whitespace-nowrap tabular-nums"
+                                    title="የሁሉም ዘርፎች ሙሉ መዝገብ ክፈት"
+                                  >
+                                    መዝገብ ({m.profile.linkedSectorRecords.length})
+                                  </button>
                                   {m.memberCode && (
                                     <button
                                       type="button"
@@ -2603,7 +2772,14 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                             />
                             <div>
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span>{activeNameMode === 'en' ? transliterateAmharicToEnglish(m.name) : m.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedProfileMemberId(m.id)}
+                                  className="text-left hover:text-blue-700 hover:underline cursor-pointer"
+                                  title="በሁሉም ዘርፎች ያለውን ሙሉ መረጃ ለማየት ይጫኑ"
+                                >
+                                  {activeNameMode === 'en' ? transliterateAmharicToEnglish(m.name) : m.name}
+                                </button>
                                 {isChild && (
                                   <span className="bg-amber-100 text-amber-900 font-black text-[9px] px-2 py-0.5 rounded-full border border-amber-300">
                                     ልጅ (0-14)
@@ -2619,6 +2795,18 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                                 <div className="text-[11px] font-semibold text-indigo-700 mt-0.5">
                                   {transliterateAmharicToEnglish(m.name)}
                                 </div>
+                              )}
+                              {m.profile.linkedSectorRecords.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedProfileMemberId(m.id)}
+                                  className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer tabular-nums"
+                                >
+                                  <FolderOpen className="w-3 h-3 shrink-0" />
+                                  <span>
+                                    {m.profile.linkedSectorIds.length} ዘርፍ · {m.profile.linkedSectorRecords.length} መዝገብ
+                                  </span>
+                                </button>
                               )}
                             </div>
                           </div>
@@ -2771,6 +2959,14 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProfileMemberId(m.id)}
+                              className="px-2 py-1 text-[10px] font-bold bg-blue-50 text-blue-800 hover:bg-blue-100 rounded-lg border border-blue-200 transition cursor-pointer whitespace-nowrap tabular-nums"
+                              title="የሁሉም ዘርፎች ሙሉ መዝገብ ክፈት"
+                            >
+                              መዝገብ ({m.profile.linkedSectorRecords.length})
+                            </button>
                             {m.memberCode && (
                               <button
                                 type="button"
@@ -3644,6 +3840,15 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           totalMembersCount={churchMembers.length}
           totalChildrenCount={churchChildren.length}
           onApplyBulkIncrement={onBulkIncrementAges}
+        />
+      )}
+
+      {selectedProfileMemberId !== null && (
+        <MemberUnifiedProfileModal
+          member={effectiveMembers.find((em) => em.id === selectedProfileMemberId) || null}
+          profile={memberMinistryProfileMap.get(selectedProfileMemberId)}
+          onClose={() => setSelectedProfileMemberId(null)}
+          onEditMember={(memberToEdit) => handleOpenEditModal(memberToEdit)}
         />
       )}
     </div>

@@ -63,6 +63,7 @@ import {
 } from './constants/churchStructure';
 import { subscribeToAppData, syncAppDataToAppwrite, saveToLocalStorage, countStudentsInData, exportBackupJSON, importBackupJSON } from './services/appwrite';
 import { generateUniqueId } from './utils/idGenerator';
+import { syncAllSectorsToChurchDatabase } from './utils/unifiedMemberSync';
 import { normalizeAmharicSearchText, mapToOfficialChapel } from './utils/amharicSearchAndChapel';
 import {
   assignSequentialCodesAndSortMembers,
@@ -278,10 +279,30 @@ return () => {
 
   // Instant in-memory state update with debounced localStorage & cloud sync
   const updateAppData = useCallback(
-    (updater: (prev: AppData) => AppData, options?: { immediate?: boolean }) => {
+    (
+      updater: (prev: AppData) => AppData,
+      options?: { immediate?: boolean; skipUnifiedSync?: boolean }
+    ) => {
       setAppData((prev) => {
         if (!prev) return prev;
-        const updated = updater(prev);
+        const rawUpdated = updater(prev);
+        const personSourcesChanged =
+          rawUpdated.departmentData !== prev.departmentData ||
+          rawUpdated.teachers !== prev.teachers ||
+          rawUpdated.students !== prev.students ||
+          rawUpdated.choirMembers !== prev.choirMembers ||
+          rawUpdated.spiritualMembers !== prev.spiritualMembers ||
+          rawUpdated.churchChildren !== prev.churchChildren ||
+          rawUpdated.officialLetters !== prev.officialLetters ||
+          rawUpdated.governance !== prev.governance ||
+          rawUpdated.churchMembers !== prev.churchMembers ||
+          rawUpdated.plans !== prev.plans;
+
+        const updated =
+          !options?.skipUnifiedSync && personSourcesChanged
+            ? syncAllSectorsToChurchDatabase(rawUpdated, generateUniqueId).data
+            : rawUpdated;
+
         latestDataRef.current = updated;
 
         if (localSaveTimeoutRef.current) {
@@ -294,7 +315,10 @@ return () => {
         }
 
         if (options?.immediate) {
-          saveToLocalStorage(updated);
+          saveToLocalStorage(
+            updated,
+            options?.skipUnifiedSync ? { skipSanitize: true } : undefined
+          );
           setSyncStatus('saving');
           syncAppDataToAppwrite(updated)
             .then((ok) => setSyncStatus(ok ? 'connected' : 'offline'))
@@ -2378,16 +2402,19 @@ return () => {
   };
 
   const handleDeleteChurchMember = (id: number) => {
-    updateAppData((prev) => ({
-      ...prev,
-      churchMembers: (prev.churchMembers || []).filter((m) => {
-        if (m.id !== id) return true;
-        if (loggedInChapel && mapToOfficialChapel(m.chapel || '') !== mapToOfficialChapel(loggedInChapel)) {
-          return true;
-        }
-        return false;
-      })
-    }));
+    updateAppData(
+      (prev) => ({
+        ...prev,
+        churchMembers: (prev.churchMembers || []).filter((m) => {
+          if (m.id !== id) return true;
+          if (loggedInChapel && mapToOfficialChapel(m.chapel || '') !== mapToOfficialChapel(loggedInChapel)) {
+            return true;
+          }
+          return false;
+        })
+      }),
+      { skipUnifiedSync: true }
+    );
   };
 
   const handleBatchUpdateFamilyMembers = (
@@ -2442,7 +2469,7 @@ return () => {
             ? (prev.churchChildren || []).filter((c) => !childIdSet.has(c.id))
             : prev.churchChildren || []
       }),
-      { immediate: true }
+      { immediate: true, skipUnifiedSync: true }
     );
   };
 
@@ -2464,7 +2491,7 @@ return () => {
           churchMembers: []
         };
       },
-      { immediate: true }
+      { immediate: true, skipUnifiedSync: true }
     );
   };
 

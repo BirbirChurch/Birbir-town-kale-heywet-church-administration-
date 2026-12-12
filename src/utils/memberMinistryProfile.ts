@@ -1,6 +1,7 @@
 import {
   ChoirMember,
   ChurchMember,
+  ChurchMemberSectorLinkRecord,
   DepartmentWorkspaceData,
   EvangelismMemberStatus,
   SpiritualMember,
@@ -27,6 +28,8 @@ export interface MemberMinistryProfile {
   evangelismFromDept: boolean;
   spiritualCourses: string[];
   autoSpiritualCourses: string[];
+  linkedSectorRecords: ChurchMemberSectorLinkRecord[];
+  linkedSectorIds: string[];
 }
 
 export interface EvangelismMasterStatusMeta {
@@ -158,23 +161,50 @@ export function buildMemberMinistryProfileIndex(
   } = params;
 
   const autoRolesByNormName = new Map<string, string[]>();
+  const autoRolesById = new Map<number, string[]>();
   const autoCoursesByNormName = new Map<string, string[]>();
+  const autoCoursesById = new Map<number, string[]>();
   const evangStatusByNormName = new Map<string, EvangelismMemberStatus>();
+  const evangStatusById = new Map<number, EvangelismMemberStatus>();
 
-  const pushRole = (rawName: string | undefined, roleLabel: string) => {
+  const pushRole = (rawName: string | undefined, roleLabel: string, linkedMemberId?: number) => {
+    if (linkedMemberId) {
+      const idArr = autoRolesById.get(linkedMemberId) || [];
+      addUnique(idArr, roleLabel);
+      autoRolesById.set(linkedMemberId, idArr);
+    }
     const key = normalizeAmharicSearchText(rawName);
-    if (!key) return;
-    const arr = autoRolesByNormName.get(key) || [];
-    addUnique(arr, roleLabel);
-    autoRolesByNormName.set(key, arr);
+    if (key) {
+      const arr = autoRolesByNormName.get(key) || [];
+      addUnique(arr, roleLabel);
+      autoRolesByNormName.set(key, arr);
+    }
+    const stripped = stripEthiopianHonorificTitles(rawName);
+    if (stripped && stripped !== key) {
+      const arr = autoRolesByNormName.get(stripped) || [];
+      addUnique(arr, roleLabel);
+      autoRolesByNormName.set(stripped, arr);
+    }
   };
 
-  const pushCourse = (rawName: string | undefined, courseLabel: string) => {
+  const pushCourse = (rawName: string | undefined, courseLabel: string, linkedMemberId?: number) => {
+    if (linkedMemberId) {
+      const idArr = autoCoursesById.get(linkedMemberId) || [];
+      addUnique(idArr, courseLabel);
+      autoCoursesById.set(linkedMemberId, idArr);
+    }
     const key = normalizeAmharicSearchText(rawName);
-    if (!key) return;
-    const arr = autoCoursesByNormName.get(key) || [];
-    addUnique(arr, courseLabel);
-    autoCoursesByNormName.set(key, arr);
+    if (key) {
+      const arr = autoCoursesByNormName.get(key) || [];
+      addUnique(arr, courseLabel);
+      autoCoursesByNormName.set(key, arr);
+    }
+    const stripped = stripEthiopianHonorificTitles(rawName);
+    if (stripped && stripped !== key) {
+      const arr = autoCoursesByNormName.get(stripped) || [];
+      addUnique(arr, courseLabel);
+      autoCoursesByNormName.set(stripped, arr);
+    }
   };
 
   // 1. Unit Leaders & Members across all org units
@@ -190,14 +220,14 @@ export function buildMemberMinistryProfileIndex(
       const roleDesc = leader.roleTitle?.trim()
         ? `${uName} — ${leader.roleTitle.trim()}`
         : `${uName} መሪ`;
-      pushRole(leader.name, roleDesc);
+      pushRole(leader.name, roleDesc, leader.linkedMemberId);
     });
 
     // Chapel-specific leaders (in chapels_dept)
     (ws.chapelLeaders || []).forEach((cl) => {
       const catName = chapelLeaderCatMap.get(cl.category) || 'የቻፕል መሪ';
       const titleSuffix = cl.roleTitle?.trim() ? ` (${cl.roleTitle.trim()})` : '';
-      pushRole(cl.name, `${catName}${titleSuffix} — ${cl.chapel}`);
+      pushRole(cl.name, `${catName}${titleSuffix} — ${cl.chapel}`, cl.linkedMemberId);
     });
 
     // HR Full-time ministers & admin staff (match with & without honorific prefix + show multi-sectors)
@@ -212,11 +242,27 @@ export function buildMemberMinistryProfileIndex(
           : 'የአስተዳደር ሠራተኛ';
       const roleText = roles.length > 0 ? roles.join('፣ ') : fallbackRole;
       const fullLabel = depts.length > 0 ? `${roleText} (${depts.join('፣ ')})` : roleText;
-      pushRole(hr.name, fullLabel);
-      const stripped = stripEthiopianHonorificTitles(hr.name);
-      if (stripped && stripped !== normalizeAmharicSearchText(hr.name)) {
-        pushRole(stripped, fullLabel);
-      }
+      pushRole(hr.name, fullLabel, hr.linkedMemberId);
+      (hr.educationCredentials || []).forEach((cred) => {
+        if (cred.title?.trim()) {
+          pushCourse(
+            hr.name,
+            cred.fieldOfStudy?.trim() ? `${cred.title.trim()} (${cred.fieldOfStudy.trim()})` : cred.title.trim(),
+            hr.linkedMemberId
+          );
+        }
+      });
+    });
+
+    // Bible School Students & Teachers
+    (ws.bibleSchoolStudents || []).forEach((bs) => {
+      const prog = bs.program === 'degree' ? 'የመጽሐፍ ቅዱስ ት/ቤት (ዲግሪ)' : 'የመጽሐፍ ቅዱስ ት/ቤት (ዲፕሎማ)';
+      const track = bs.yearLevel?.trim();
+      pushCourse(bs.name, track ? `${prog} — ${track}` : prog, bs.linkedMemberId);
+    });
+    (ws.bibleSchoolTeachers || []).forEach((bt) => {
+      const qual = bt.qualification?.trim();
+      pushRole(bt.name, qual ? `የመጽሐፍ ቅዱስ ት/ቤት መምህር (${qual})` : 'የመጽሐፍ ቅዱስ ት/ቤት መምህር', bt.linkedMemberId);
     });
 
     // Youth Choir Union
@@ -226,7 +272,7 @@ export function buildMemberMinistryProfileIndex(
       const label = grp
         ? `መዘምራን ህብረት (${grp}${rt && rt !== 'አባል' ? ` · ${rt}` : ''})`
         : 'መዘምራን ህብረት';
-      pushRole(yc.name, label);
+      pushRole(yc.name, label, yc.linkedMemberId);
     });
 
     // Youth Worship Leaders Union
@@ -234,26 +280,46 @@ export function buildMemberMinistryProfileIndex(
       const grp = yw.group?.trim();
       const rt = yw.roleTitle?.trim();
       const extra = rt || grp;
-      pushRole(yw.name, extra ? `የመዝሙር መሪዎች ህብረት (${extra})` : 'የመዝሙር መሪዎች ህብረት');
+      pushRole(yw.name, extra ? `የመዝሙር መሪዎች ህብረት (${extra})` : 'የመዝሙር መሪዎች ህብረት', yw.linkedMemberId);
     });
 
     // Youth Discipleship Education (መቅህማ, ቢቲሲፒ (BTCP), etc.)
     (ws.youthDiscipleshipMembers || []).forEach((yd) => {
       const grp = yd.group?.trim() || 'የደቀ መዝሙርነት ትምህርት';
       const st = yd.studyType?.trim();
-      pushCourse(yd.name, st ? `${grp} — ${st}` : grp);
+      pushCourse(yd.name, st ? `${grp} — ${st}` : grp, yd.linkedMemberId);
     });
 
     // Missionaries in Evangelism
     (ws.missionaryRecords || []).forEach((ms) => {
       const field = ms.missionField?.trim();
-      pushRole(ms.name, field ? `ሚሽነሪ (${field})` : 'ሚሽነሪ');
+      pushRole(ms.name, field ? `ሚሽነሪ (${field})` : 'ሚሽነሪ', ms.linkedMemberId);
+    });
+
+    // Evangelism pledges/payments imply 'paying' status if no explicit override
+    (ws.evangelismPaymentRecords || []).forEach((ep) => {
+      const totalPaid = Object.values(ep.monthlyPayments || {}).reduce<number>(
+        (sum, val) => sum + (Number(val) || 0),
+        0
+      );
+      if (totalPaid > 0) {
+        if (ep.linkedMemberId && !evangStatusById.has(ep.linkedMemberId)) {
+          evangStatusById.set(ep.linkedMemberId, 'paying');
+        }
+        const n = normalizeAmharicSearchText(ep.memberName);
+        if (n && !evangStatusByNormName.has(n)) {
+          evangStatusByNormName.set(n, 'paying');
+        }
+      }
     });
 
     // Department Members
     (ws.members || []).forEach((dm) => {
       if (unitId === 'evangelism') {
         const mappedStatus = mapDeptEvangelismStatusToMaster(dm.status);
+        if (dm.linkedMemberId) {
+          evangStatusById.set(dm.linkedMemberId, mappedStatus);
+        }
         const normName = normalizeAmharicSearchText(dm.name);
         if (normName) {
           evangStatusByNormName.set(normName, mappedStatus);
@@ -262,14 +328,15 @@ export function buildMemberMinistryProfileIndex(
           const r = dm.roleOrClass?.trim();
           pushRole(
             dm.name,
-            r && !r.includes('ተሳታፊ') ? `የወንጌል አገልግሎት (${r})` : 'የወንጌል አገልግሎት አባል'
+            r && !r.includes('ተሳታፊ') ? `የወንጌል አገልግሎት (${r})` : 'የወንጌል አገልግሎት አባል',
+            dm.linkedMemberId
           );
         }
         const roleLower = String(dm.roleOrClass || '').toLowerCase();
         if (roleLower.includes('ጥምቀት')) {
-          pushCourse(dm.name, 'የጥምቀት ትምህርት');
+          pushCourse(dm.name, 'የጥምቀት ትምህርት', dm.linkedMemberId);
         } else if (roleLower.includes('አዲስ አማኝ')) {
-          pushCourse(dm.name, 'የአዳዲስ አማኞች ትምህርት');
+          pushCourse(dm.name, 'የአዳዲስ አማኞች ትምህርት', dm.linkedMemberId);
         }
         return;
       }
@@ -277,28 +344,27 @@ export function buildMemberMinistryProfileIndex(
       if (unitId === 'bible_school') {
         const lvl = dm.roleOrClass?.trim() || 'ተማሪ';
         if (lvl.includes('መምህር') || lvl.includes('ዲን') || lvl.includes('ርዕሰ')) {
-          pushRole(dm.name, `የመጽሐፍ ቅዱስ ት/ቤት (${lvl})`);
+          pushRole(dm.name, `የመጽሐፍ ቅዱስ ት/ቤት (${lvl})`, dm.linkedMemberId);
         } else {
-          pushCourse(dm.name, `የመጽሐፍ ቅዱስ ት/ቤት (${lvl})`);
+          pushCourse(dm.name, `የመጽሐፍ ቅዱስ ት/ቤት (${lvl})`, dm.linkedMemberId);
         }
         return;
       }
 
       if (unitId === 'elders_council') {
-        pushRole(dm.name, `የሽማግሌዎች ጉባኤ (${dm.roleOrClass || 'ስራ አስፈጻሚ'})`);
+        pushRole(dm.name, `የሽማግሌዎች ጉባኤ (${dm.roleOrClass || 'ስራ አስፈጻሚ'})`, dm.linkedMemberId);
         return;
       }
 
       if (unitId === 'deacons') {
-        pushRole(dm.name, dm.roleOrClass?.trim() || 'ዲያቆን');
+        pushRole(dm.name, dm.roleOrClass?.trim() || 'ዲያቆን', dm.linkedMemberId);
         return;
       }
 
       if (unitId === 'love_compassion') {
-        // Only tag ministers/coordinators, not beneficiaries unless noted
         const r = String(dm.roleOrClass || '');
         if (!r.includes('ተረጂ') && !r.includes('ድጋፍ')) {
-          pushRole(dm.name, `${uName} (${r || 'አገልጋይ'})`);
+          pushRole(dm.name, `${uName} (${r || 'አገልጋይ'})`, dm.linkedMemberId);
         }
         return;
       }
@@ -306,16 +372,18 @@ export function buildMemberMinistryProfileIndex(
       if (unitId === 'rehoboth_school') {
         const r = String(dm.roleOrClass || '');
         if (r.includes('መምህር') || r.includes('ርዕሰ') || r.includes('ሠራተኛ')) {
-          pushRole(dm.name, `የርኆቦት ት/ቤት (${r})`);
+          pushRole(dm.name, `የርኆቦት ት/ቤት (${r})`, dm.linkedMemberId);
+        } else if (r.includes('ተማሪ')) {
+          pushCourse(dm.name, `የርኆቦት ት/ቤት (${r})`, dm.linkedMemberId);
         }
         return;
       }
 
       const roleText = dm.roleOrClass?.trim();
       if (roleText && roleText !== 'አባል' && roleText !== 'መደበኛ አባል') {
-        pushRole(dm.name, `${uName} (${roleText})`);
+        pushRole(dm.name, `${uName} (${roleText})`, dm.linkedMemberId);
       } else {
-        pushRole(dm.name, uName);
+        pushRole(dm.name, uName, dm.linkedMemberId);
       }
     });
   });
@@ -324,9 +392,9 @@ export function buildMemberMinistryProfileIndex(
   choirMembers.forEach((cm) => {
     const grp = cm.group?.trim() || 'መዘምራን';
     if (grp.includes('መዝሙር መሪ')) {
-      pushRole(cm.name, `የመዝሙር መሪዎች ህብረት (${grp})`);
+      pushRole(cm.name, `የመዝሙር መሪዎች ህብረት (${grp})`, cm.linkedMemberId);
     } else {
-      pushRole(cm.name, `መዘምራን ህብረት (${grp})`);
+      pushRole(cm.name, `መዘምራን ህብረት (${grp})`, cm.linkedMemberId);
     }
   });
 
@@ -334,7 +402,8 @@ export function buildMemberMinistryProfileIndex(
   teachers.forEach((tc) => {
     pushRole(
       tc.name,
-      tc.assignedClass ? `የሰንበት ት/ቤት መምህር (${tc.assignedClass})` : 'የሰንበት ት/ቤት መምህር'
+      tc.assignedClass ? `የሰንበት ት/ቤት መምህር (${tc.assignedClass})` : 'የሰንበት ት/ቤት መምህር',
+      tc.linkedMemberId
     );
   });
 
@@ -343,14 +412,14 @@ export function buildMemberMinistryProfileIndex(
     if (sm.group?.trim()) {
       const grp = sm.group.trim();
       const st = sm.studyType?.trim();
-      pushCourse(sm.name, st ? `${grp} — ${st}` : grp);
+      pushCourse(sm.name, st ? `${grp} — ${st}` : grp, sm.linkedMemberId);
     }
   });
 
   // 5. Sunday School Classes
   Object.entries(studentsByClass).forEach(([className, students]) => {
     (students || []).forEach((st) => {
-      pushCourse(st.name, `ሰንበት ት/ቤት (${className})`);
+      pushCourse(st.name, `ሰንበት ት/ቤት (${className})`, st.linkedMemberId);
     });
   });
 
@@ -359,7 +428,21 @@ export function buildMemberMinistryProfileIndex(
 
   churchMembers.forEach((member) => {
     const normName = normalizeAmharicSearchText(member.name);
-    const autoRoles = [...(autoRolesByNormName.get(normName) || [])];
+    const strippedName = stripEthiopianHonorificTitles(member.name);
+    const sectorLinks = member.linkedSectorRecords || [];
+
+    const autoRoles: string[] = [];
+    (autoRolesById.get(member.id) || []).forEach((r) => addUnique(autoRoles, r));
+    (autoRolesByNormName.get(normName) || []).forEach((r) => addUnique(autoRoles, r));
+    if (strippedName && strippedName !== normName) {
+      (autoRolesByNormName.get(strippedName) || []).forEach((r) => addUnique(autoRoles, r));
+    }
+    sectorLinks.forEach((link) => {
+      if (link.category === 'ministry' || link.category === 'leadership') {
+        const text = link.serviceOrProgramType || link.roleOrTitle || link.sectorLabel;
+        if (text) addUnique(autoRoles, text);
+      }
+    });
     if (member.youthMinistryRole?.trim()) {
       addUnique(autoRoles, `የወጣቶች አገልግሎት (${member.youthMinistryRole.trim()})`);
     }
@@ -367,13 +450,35 @@ export function buildMemberMinistryProfileIndex(
     const combinedRoles: string[] = [...autoRoles];
     (member.serviceRoles || []).forEach((r) => addUnique(combinedRoles, r));
 
-    const autoCourses = [...(autoCoursesByNormName.get(normName) || [])];
+    const autoCourses: string[] = [];
+    (autoCoursesById.get(member.id) || []).forEach((c) => addUnique(autoCourses, c));
+    (autoCoursesByNormName.get(normName) || []).forEach((c) => addUnique(autoCourses, c));
+    if (strippedName && strippedName !== normName) {
+      (autoCoursesByNormName.get(strippedName) || []).forEach((c) => addUnique(autoCourses, c));
+    }
+    sectorLinks.forEach((link) => {
+      if (link.category === 'education') {
+        const text = link.serviceOrProgramType || link.roleOrTitle || link.sectorLabel;
+        if (text) addUnique(autoCourses, text);
+      }
+    });
+
     const combinedCourses: string[] = [...autoCourses];
     (member.spiritualCourses || []).forEach((c) => addUnique(combinedCourses, c));
 
-    const deptStatus = evangStatusByNormName.get(normName);
+    const deptStatus =
+      evangStatusById.get(member.id) ||
+      evangStatusByNormName.get(normName) ||
+      (strippedName ? evangStatusByNormName.get(strippedName) : undefined);
     const resolvedEvangStatus: EvangelismMemberStatus =
       deptStatus || member.evangelismStatus || 'not_member';
+
+    const linkedSectorIds = Array.from(
+      new Set([
+        ...(member.linkedSectorIds || []),
+        ...sectorLinks.map((l) => l.sectorId)
+      ])
+    );
 
     result.set(member.id, {
       serviceRoles: combinedRoles,
@@ -381,7 +486,9 @@ export function buildMemberMinistryProfileIndex(
       evangelismStatus: resolvedEvangStatus,
       evangelismFromDept: Boolean(deptStatus && !member.evangelismStatus),
       spiritualCourses: combinedCourses,
-      autoSpiritualCourses: autoCourses
+      autoSpiritualCourses: autoCourses,
+      linkedSectorRecords: sectorLinks,
+      linkedSectorIds
     });
   });
 

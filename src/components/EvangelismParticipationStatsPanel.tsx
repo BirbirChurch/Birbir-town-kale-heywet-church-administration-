@@ -413,7 +413,9 @@ export const EvangelismParticipationStatsPanel: React.FC<
         evangelismStatus: resolved,
         evangelismFromDept: Boolean(deptSt && !cm.evangelismStatus),
         spiritualCourses: cm.spiritualCourses || [],
-        autoSpiritualCourses: []
+        autoSpiritualCourses: [],
+        linkedSectorRecords: cm.linkedSectorRecords || [],
+        linkedSectorIds: cm.linkedSectorIds || []
       });
     });
 

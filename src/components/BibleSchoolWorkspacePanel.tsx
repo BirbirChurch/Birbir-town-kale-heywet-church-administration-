@@ -24,9 +24,11 @@ import {
   AlertCircle,
   SlidersHorizontal,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  FileJson
 } from 'lucide-react';
 import {
+  BibleSchoolCourseRecord,
   BibleSchoolProgram,
   BibleSchoolSemesterFeeDecision,
   BibleSchoolSemesterKey,
@@ -54,8 +56,27 @@ import {
   downloadBibleSchoolSampleCsv,
   downloadBibleSchoolSampleExcel
 } from '../utils/bibleSchoolStudentImport';
+import {
+  CourseImportDefaults,
+  TeacherImportDefaults,
+  downloadBibleSchoolCourseSampleCsv,
+  downloadBibleSchoolCourseSampleExcel,
+  downloadBibleSchoolCourseSampleJson,
+  downloadBibleSchoolStudentSampleJson,
+  downloadBibleSchoolTeacherSampleCsv,
+  downloadBibleSchoolTeacherSampleExcel,
+  downloadBibleSchoolTeacherSampleJson,
+  exportBibleSchoolCoursesJson,
+  exportBibleSchoolStudentsJson,
+  exportBibleSchoolTeachersJson,
+  parseBibleSchoolCoursesFromJson,
+  parseBibleSchoolCoursesFromRows,
+  parseBibleSchoolStudentsFromJson,
+  parseBibleSchoolTeachersFromJson,
+  parseBibleSchoolTeachersFromRows
+} from '../utils/bibleSchoolJsonAndBulkImport';
 
-export type BibleSchoolActiveMode = 'students' | 'fee_decisions' | 'teachers';
+export type BibleSchoolActiveMode = 'students' | 'fee_decisions' | 'teachers' | 'courses';
 
 interface BibleSchoolWorkspacePanelProps {
   mode: BibleSchoolActiveMode;
@@ -63,6 +84,7 @@ interface BibleSchoolWorkspacePanelProps {
   students: BibleSchoolStudentRecord[];
   feeDecisions: BibleSchoolSemesterFeeDecision[];
   teachers: BibleSchoolTeacherRecord[];
+  courses?: BibleSchoolCourseRecord[];
   finances: DepartmentFinanceRecord[];
   churchMembers: ChurchMember[];
   hrRecords?: ChurchHRRecord[];
@@ -71,6 +93,7 @@ interface BibleSchoolWorkspacePanelProps {
   onSaveStudents: (next: BibleSchoolStudentRecord[]) => void;
   onSaveFeeDecisions: (next: BibleSchoolSemesterFeeDecision[]) => void;
   onSaveTeachers: (next: BibleSchoolTeacherRecord[]) => void;
+  onSaveCourses?: (next: BibleSchoolCourseRecord[]) => void;
   onAddFinanceEntry: (entry: Omit<DepartmentFinanceRecord, 'id'>) => void;
   onNavigateToFinanceLedger?: () => void;
 }
@@ -101,6 +124,16 @@ const TEACHER_QUALIFICATIONS = [
 const TEACHER_EMPLOYMENT_TYPES = ['ቋሚ መምህር', 'ተጋባዥ መምህር', 'በፈቃደኝነት አገልጋይ'];
 const TEACHER_STATUSES = ['ንቁ', 'በእረፍት', 'የተጠናቀቀ'];
 
+const COURSE_CATEGORIES = [
+  'የመጽሐፍ ቅዱስ ጥናት (Biblical Studies)',
+  'ነገረ መለኮት (Theology)',
+  'ተግባራዊ አገልግሎት (Practical Ministry)',
+  'የቤተክርስቲያን ታሪክ (Church History)',
+  'ክርስቲያናዊ ሥነ-ምግባርና ምክር',
+  'የቋንቋና ጥናት ዘዴ (Languages & Research)'
+];
+const COURSE_STATUSES = ['ንቁ (በመሰጠት ላይ)', 'ለጊዜው የቆመ'];
+
 const getSemesterLabel = (key: BibleSchoolSemesterKey, lang: 'am' | 'en') => {
   const found = SEMESTER_OPTIONS.find((s) => s.key === key) || SEMESTER_OPTIONS[0];
   return lang === 'en' ? found.labelEn : found.labelAm;
@@ -115,6 +148,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   students,
   feeDecisions,
   teachers,
+  courses = [],
   finances,
   churchMembers,
   hrRecords = [],
@@ -123,6 +157,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   onSaveStudents,
   onSaveFeeDecisions,
   onSaveTeachers,
+  onSaveCourses,
   onAddFinanceEntry,
   onNavigateToFinanceLedger
 }) => {
@@ -197,9 +232,11 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   const [payDate, setPayDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [paySyncLedger, setPaySyncLedger] = useState(true);
 
-  // CSV / Excel Student Import Modal
+  // JSON / CSV / Excel Student Import Modal
   const importFileInputRef = useRef<HTMLInputElement>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importSourceKind, setImportSourceKind] = useState<'sheet' | 'json'>('json');
+  const [studentJsonInput, setStudentJsonInput] = useState('');
   const [importFileName, setImportFileName] = useState('');
   const [importLoading, setImportLoading] = useState(false);
   const [importError, setImportError] = useState('');
@@ -498,7 +535,21 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     [importSheets, selectedImportSheet]
   );
 
+  const jsonParsedResult = useMemo(() => {
+    if (importSourceKind !== 'json') return { candidates: [] as ReturnType<typeof parseBibleSchoolStudentRows>, error: undefined };
+    return parseBibleSchoolStudentsFromJson({
+      rawJsonText: studentJsonInput,
+      defaults: importDefaults,
+      chapelList,
+      churchMembers,
+      existingStudents: students
+    });
+  }, [importSourceKind, studentJsonInput, importDefaults, chapelList, churchMembers, students]);
+
   const parsedImportCandidates = useMemo(() => {
+    if (importSourceKind === 'json') {
+      return jsonParsedResult.candidates;
+    }
     if (!activeImportSheet || !columnMapping) return [];
     return parseBibleSchoolStudentRows({
       rows: activeImportSheet.rows,
@@ -509,14 +560,16 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
       churchMembers,
       existingStudents: students
     });
-  }, [activeImportSheet, columnMapping, importDefaults, chapelList, churchMembers, students]);
+  }, [importSourceKind, jsonParsedResult, activeImportSheet, columnMapping, importDefaults, chapelList, churchMembers, students]);
 
   const selectedImportCandidates = useMemo(() => {
     const excludedSet = new Set(excludedCandidateRows);
     return parsedImportCandidates.filter((c) => !excludedSet.has(c.rowNumber));
   }, [parsedImportCandidates, excludedCandidateRows]);
 
-  const openStudentImportModal = () => {
+  const openStudentImportModal = (initialKind: 'json' | 'sheet' = 'json') => {
+    setImportSourceKind(initialKind);
+    setStudentJsonInput('');
     setImportFileName('');
     setImportError('');
     setImportLoading(false);
@@ -549,6 +602,39 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setExcludedCandidateRows([]);
 
     try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.json') || file.type.includes('json')) {
+        const text = await file.text();
+        setImportSourceKind('json');
+        setStudentJsonInput(text);
+        setImportSheets([]);
+        setColumnMapping(null);
+        const check = parseBibleSchoolStudentsFromJson({
+          rawJsonText: text,
+          defaults: importDefaults,
+          chapelList,
+          churchMembers,
+          existingStudents: students
+        });
+        if (check.error) {
+          setImportError(
+            t(
+              'የJSON ቅርጸቱ ትክክል አይደለም። እባክዎ ትክክለኛ JSON ፋይል መሆኑን ያረጋግጡ።',
+              'Invalid JSON format. Please verify the JSON file structure.'
+            )
+          );
+        } else if (check.candidates.length === 0) {
+          setImportError(
+            t(
+              'በJSON ፋይሉ ውስጥ ምንም የተማሪ ስም አልተገኘም።',
+              'No valid student entries were found inside this JSON file.'
+            )
+          );
+        }
+        return;
+      }
+
+      setImportSourceKind('sheet');
       const { sheets, defaultSheetName } = await readStudentSpreadsheetFile(file);
       if (sheets.length === 0) {
         setImportSheets([]);
@@ -556,8 +642,8 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
         setColumnMapping(null);
         setImportError(
           t(
-            'በተመረጠው ፋይል ውስጥ ምንም መረጃ አልተገኘም። እባክዎ ትክክለኛ CSV ወይም Excel ፋይል ይምረጡ።',
-            'No data rows were found in the selected file. Please check the CSV or Excel file.'
+            'በተመረጠው ፋይል ውስጥ ምንም መረጃ አልተገኘም። እባክዎ ትክክለኛ JSON, CSV ወይም Excel ፋይል ይምረጡ።',
+            'No data rows were found in the selected file. Please check the JSON, CSV or Excel file.'
           )
         );
         return;
@@ -577,8 +663,8 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
       setColumnMapping(null);
       setImportError(
         t(
-          'ፋይሉን ማንበብ አልተቻለም። እባክዎ ፋይሉ .xlsx, .xls, .csv ወይም .tsv መሆኑን ያረጋግጡ።',
-          'Could not read this file. Please ensure it is a valid .xlsx, .xls, .csv, or .tsv file.'
+          'ፋይሉን ማንበብ አልተቻለም። እባክዎ ፋይሉ .json, .xlsx, .xls, .csv ወይም .tsv መሆኑን ያረጋግጡ።',
+          'Could not read this file. Please ensure it is a valid .json, .xlsx, .xls, .csv, or .tsv file.'
         )
       );
     } finally {
@@ -981,6 +1067,476 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     XLSX.writeFile(wb, `የመጽሐፍ_ቅዱስ_ትቤት_መምህራን_ፕሮፋይል_${currentYear}.xlsx`);
   };
 
+  // ==================== 3B. TEACHERS BULK RECEIVER (JSON / EXCEL / CSV) ====================
+  const teacherImportInputRef = useRef<HTMLInputElement>(null);
+  const [isTeacherImportOpen, setIsTeacherImportOpen] = useState(false);
+  const [teacherImportKind, setTeacherImportKind] = useState<'json' | 'sheet'>('json');
+  const [teacherJsonInput, setTeacherJsonInput] = useState('');
+  const [teacherImportFileName, setTeacherImportFileName] = useState('');
+  const [teacherImportLoading, setTeacherImportLoading] = useState(false);
+  const [teacherImportError, setTeacherImportError] = useState('');
+  const [teacherImportRows, setTeacherImportRows] = useState<string[][]>([]);
+  const [teacherImportMode, setTeacherImportMode] = useState<'skip_duplicates' | 'update_existing' | 'replace_all'>('skip_duplicates');
+  const [excludedTeacherRows, setExcludedTeacherRows] = useState<number[]>([]);
+  const [teacherImportDefaults, setTeacherImportDefaults] = useState<TeacherImportDefaults>(() => ({
+    programScope: 'both',
+    qualification: TEACHER_QUALIFICATIONS[2],
+    employmentType: TEACHER_EMPLOYMENT_TYPES[0],
+    status: TEACHER_STATUSES[0],
+    chapel: chapelList[0] || ''
+  }));
+
+  const parsedTeacherJsonResult = useMemo(() => {
+    if (teacherImportKind !== 'json') return { candidates: [], error: undefined };
+    return parseBibleSchoolTeachersFromJson({
+      rawJsonText: teacherJsonInput,
+      defaults: teacherImportDefaults,
+      chapelList,
+      churchMembers,
+      hrRecords,
+      existingTeachers: teachers
+    });
+  }, [teacherImportKind, teacherJsonInput, teacherImportDefaults, chapelList, churchMembers, hrRecords, teachers]);
+
+  const parsedTeacherCandidates = useMemo(() => {
+    if (teacherImportKind === 'json') return parsedTeacherJsonResult.candidates;
+    if (teacherImportRows.length === 0) return [];
+    return parseBibleSchoolTeachersFromRows({
+      rows: teacherImportRows,
+      defaults: teacherImportDefaults,
+      chapelList,
+      churchMembers,
+      hrRecords,
+      existingTeachers: teachers
+    });
+  }, [teacherImportKind, parsedTeacherJsonResult, teacherImportRows, teacherImportDefaults, chapelList, churchMembers, hrRecords, teachers]);
+
+  const selectedTeacherCandidates = useMemo(() => {
+    const excluded = new Set(excludedTeacherRows);
+    return parsedTeacherCandidates.filter((c) => !excluded.has(c.rowNumber));
+  }, [parsedTeacherCandidates, excludedTeacherRows]);
+
+  const openTeacherImportModal = (initialKind: 'json' | 'sheet' = 'json') => {
+    setTeacherImportKind(initialKind);
+    setTeacherJsonInput('');
+    setTeacherImportFileName('');
+    setTeacherImportError('');
+    setTeacherImportLoading(false);
+    setTeacherImportRows([]);
+    setTeacherImportMode('skip_duplicates');
+    setExcludedTeacherRows([]);
+    setTeacherImportDefaults({
+      programScope: teacherProgramFilter === 'all' ? 'both' : teacherProgramFilter,
+      qualification: TEACHER_QUALIFICATIONS[2],
+      employmentType: TEACHER_EMPLOYMENT_TYPES[0],
+      status: TEACHER_STATUSES[0],
+      chapel: chapelList[0] || ''
+    });
+    setIsTeacherImportOpen(true);
+  };
+
+  const handleTeacherImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    setTeacherImportLoading(true);
+    setTeacherImportError('');
+    setTeacherImportFileName(file.name);
+    setExcludedTeacherRows([]);
+
+    try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.json') || file.type.includes('json')) {
+        const text = await file.text();
+        setTeacherImportKind('json');
+        setTeacherJsonInput(text);
+        setTeacherImportRows([]);
+        const check = parseBibleSchoolTeachersFromJson({
+          rawJsonText: text,
+          defaults: teacherImportDefaults,
+          chapelList,
+          churchMembers,
+          hrRecords,
+          existingTeachers: teachers
+        });
+        if (check.error) {
+          setTeacherImportError(
+            t('የJSON ቅርጸቱ ትክክል አይደለም።', 'Invalid JSON format.')
+          );
+        } else if (check.candidates.length === 0) {
+          setTeacherImportError(
+            t('በJSON ፋይሉ ውስጥ ምንም የመምህር ስም አልተገኘም።', 'No valid instructor entries found.')
+          );
+        }
+        return;
+      }
+
+      setTeacherImportKind('sheet');
+      const { sheets, defaultSheetName } = await readStudentSpreadsheetFile(file);
+      const target = sheets.find((s) => s.name === defaultSheetName) || sheets[0];
+      if (!target || target.rows.length === 0) {
+        setTeacherImportRows([]);
+        setTeacherImportError(
+          t('በፋይሉ ውስጥ ምንም የመምህራን መረጃ አልተገኘም።', 'No instructor data rows found in file.')
+        );
+        return;
+      }
+      setTeacherImportRows(target.rows);
+    } catch (err) {
+      console.error('Teacher import error:', err);
+      setTeacherImportError(
+        t(
+          'ፋይሉን ማንበብ አልተቻለም። .json, .xlsx, .xls ወይም .csv ይጠቀሙ።',
+          'Could not read file. Use .json, .xlsx, .xls, or .csv.'
+        )
+      );
+    } finally {
+      setTeacherImportLoading(false);
+    }
+  };
+
+  const handleConfirmTeacherImport = () => {
+    if (selectedTeacherCandidates.length === 0) return;
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+    let nextTeachers: BibleSchoolTeacherRecord[] = [];
+
+    if (teacherImportMode === 'replace_all') {
+      nextTeachers = selectedTeacherCandidates.map((c) => c.record);
+      added = nextTeachers.length;
+    } else if (teacherImportMode === 'update_existing') {
+      const updatesById = new Map<number, BibleSchoolTeacherRecord>();
+      const newRecs: BibleSchoolTeacherRecord[] = [];
+      selectedTeacherCandidates.forEach((c) => {
+        if (c.matchedExistingId !== undefined) {
+          updatesById.set(c.matchedExistingId, { ...c.record, id: c.matchedExistingId });
+          updated += 1;
+        } else {
+          newRecs.push(c.record);
+          added += 1;
+        }
+      });
+      nextTeachers = [...newRecs, ...teachers.map((tItem) => updatesById.get(tItem.id) || tItem)];
+    } else {
+      const newRecs: BibleSchoolTeacherRecord[] = [];
+      selectedTeacherCandidates.forEach((c) => {
+        if (c.matchedExistingId !== undefined) {
+          skipped += 1;
+        } else {
+          newRecs.push(c.record);
+          added += 1;
+        }
+      });
+      nextTeachers = [...newRecs, ...teachers];
+    }
+
+    onSaveTeachers(nextTeachers);
+    setIsTeacherImportOpen(false);
+    setFeedbackBanner(
+      t(
+        `✓ ${added} አዲስ መምህራን ገብተዋል${updated > 0 ? `፣ ${updated} ተዘምነዋል` : ''}${skipped > 0 ? ` (${skipped} ነባሮች ተዘለዋል)` : ''}።`,
+        `✓ Imported ${added} new instructors${updated > 0 ? `, updated ${updated}` : ''}${skipped > 0 ? ` (${skipped} skipped)` : ''}.`
+      )
+    );
+    setTimeout(() => setFeedbackBanner(''), 5000);
+  };
+
+  // ==================== 4. BIBLE SCHOOL COURSES / SUBJECT TYPES STATE ====================
+  const coursesRef = useRef<HTMLDivElement>(null);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [courseProgramFilter, setCourseProgramFilter] = useState<'all' | 'degree' | 'diploma' | 'both'>('all');
+  const [courseSemesterFilter, setCourseSemesterFilter] = useState<'all' | BibleSchoolSemesterKey>('all');
+
+  const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
+  const [editingCourseId, setEditingCourseId] = useState<number | null>(null);
+  const [cCode, setCCode] = useState('');
+  const [cTitle, setCTitle] = useState('');
+  const [cTitleEn, setCTitleEn] = useState('');
+  const [cProgram, setCProgram] = useState<'degree' | 'diploma' | 'both'>('degree');
+  const [cYearLevel, setCYearLevel] = useState(YEAR_LEVEL_OPTIONS[0]);
+  const [cSemester, setCSemester] = useState<BibleSchoolSemesterKey>('sem1');
+  const [cCredits, setCCredits] = useState('3');
+  const [cCategory, setCCategory] = useState(COURSE_CATEGORIES[0]);
+  const [cInstructor, setCInstructor] = useState('');
+  const [cStatus, setCStatus] = useState(COURSE_STATUSES[0]);
+  const [cDescription, setCDescription] = useState('');
+
+  // Course Bulk Receiver (JSON / Excel / CSV)
+  const courseImportInputRef = useRef<HTMLInputElement>(null);
+  const [isCourseImportOpen, setIsCourseImportOpen] = useState(false);
+  const [courseImportKind, setCourseImportKind] = useState<'json' | 'sheet'>('json');
+  const [courseJsonInput, setCourseJsonInput] = useState('');
+  const [courseImportFileName, setCourseImportFileName] = useState('');
+  const [courseImportLoading, setCourseImportLoading] = useState(false);
+  const [courseImportError, setCourseImportError] = useState('');
+  const [courseImportRows, setCourseImportRows] = useState<string[][]>([]);
+  const [courseImportMode, setCourseImportMode] = useState<'skip_duplicates' | 'update_existing' | 'replace_all'>('skip_duplicates');
+  const [excludedCourseRows, setExcludedCourseRows] = useState<number[]>([]);
+  const [courseImportDefaults, setCourseImportDefaults] = useState<CourseImportDefaults>(() => ({
+    program: 'degree',
+    yearLevel: YEAR_LEVEL_OPTIONS[0],
+    semester: 'sem1',
+    creditHours: 3,
+    category: COURSE_CATEGORIES[0],
+    status: COURSE_STATUSES[0]
+  }));
+
+  const saveCoursesSafe = (next: BibleSchoolCourseRecord[]) => {
+    if (onSaveCourses) onSaveCourses(next);
+  };
+
+  const filteredCourses = useMemo(() => {
+    const q = normalizeAmharicSearchText(courseSearch);
+    return courses.filter((c) => {
+      if (courseProgramFilter !== 'all' && c.program !== courseProgramFilter) return false;
+      if (courseSemesterFilter !== 'all' && c.semester !== courseSemesterFilter) return false;
+      if (q) {
+        const hay = `${normalizeAmharicSearchText(c.title)} ${normalizeAmharicSearchText(c.titleEn || '')} ${normalizeAmharicSearchText(c.courseCode || '')} ${normalizeAmharicSearchText(c.category || '')} ${normalizeAmharicSearchText(c.instructorName || '')}`;
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [courses, courseProgramFilter, courseSemesterFilter, courseSearch]);
+
+  const courseStats = useMemo(() => {
+    const degree = courses.filter((c) => c.program === 'degree').length;
+    const diploma = courses.filter((c) => c.program === 'diploma').length;
+    const both = courses.filter((c) => c.program === 'both').length;
+    const totalCredits = courses.reduce((acc, c) => acc + (Number(c.creditHours) || 0), 0);
+    return { total: courses.length, degree, diploma, both, totalCredits };
+  }, [courses]);
+
+  const openAddCourseModal = (presetProgram: 'degree' | 'diploma' | 'both' = 'degree') => {
+    setEditingCourseId(null);
+    setCCode(`CRS-${presetProgram === 'degree' ? 'DEG' : presetProgram === 'diploma' ? 'DIP' : 'ALL'}-${String(courses.length + 1).padStart(3, '0')}`);
+    setCTitle('');
+    setCTitleEn('');
+    setCProgram(presetProgram);
+    setCYearLevel(YEAR_LEVEL_OPTIONS[0]);
+    setCSemester('sem1');
+    setCCredits('3');
+    setCCategory(COURSE_CATEGORIES[0]);
+    setCInstructor('');
+    setCStatus(COURSE_STATUSES[0]);
+    setCDescription('');
+    setIsCourseModalOpen(true);
+  };
+
+  const openEditCourseModal = (c: BibleSchoolCourseRecord) => {
+    setEditingCourseId(c.id);
+    setCCode(c.courseCode || '');
+    setCTitle(c.title);
+    setCTitleEn(c.titleEn || '');
+    setCProgram(c.program || 'degree');
+    setCYearLevel(c.yearLevel || YEAR_LEVEL_OPTIONS[0]);
+    setCSemester(c.semester || 'sem1');
+    setCCredits(c.creditHours ? String(c.creditHours) : '3');
+    setCCategory(c.category || COURSE_CATEGORIES[0]);
+    setCInstructor(c.instructorName || '');
+    setCStatus(c.status || COURSE_STATUSES[0]);
+    setCDescription(c.description || '');
+    setIsCourseModalOpen(true);
+  };
+
+  const handleSaveCourseSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cTitle.trim()) return;
+    const record: BibleSchoolCourseRecord = {
+      id: editingCourseId ?? generateUniqueId(),
+      courseCode: cCode.trim() || undefined,
+      title: cTitle.trim(),
+      titleEn: cTitleEn.trim() || undefined,
+      program: cProgram,
+      yearLevel: cYearLevel,
+      semester: cSemester,
+      creditHours: Math.max(0, Number(cCredits) || 0) || undefined,
+      category: cCategory,
+      instructorName: cInstructor.trim() || undefined,
+      description: cDescription.trim() || undefined,
+      status: cStatus,
+      updatedAt: new Date().toISOString()
+    };
+
+    if (editingCourseId !== null) {
+      saveCoursesSafe(courses.map((item) => (item.id === editingCourseId ? record : item)));
+      setFeedbackBanner(t(`✓ የትምህርት ዓይነት "${record.title}" ተዘምኗል።`, `✓ Updated course "${record.title}".`));
+    } else {
+      saveCoursesSafe([record, ...courses]);
+      setFeedbackBanner(t(`✓ የትምህርት ዓይነት "${record.title}" ተመዝግቧል።`, `✓ Added course "${record.title}".`));
+    }
+    setIsCourseModalOpen(false);
+    setTimeout(() => setFeedbackBanner(''), 4000);
+  };
+
+  const handleExportCoursesExcel = async () => {
+    const XLSX = await import('xlsx');
+    const rows = filteredCourses.map((c, idx) => ({
+      'ተ.ቁ': idx + 1,
+      'የኮርስ ኮድ': c.courseCode || '-',
+      'የትምህርት ዓይነት': c.title,
+      'English Title': c.titleEn || '-',
+      'ፕሮግራም':
+        c.program === 'both' ? 'ድግሪና ድፕሎማ' : c.program === 'degree' ? 'ድግሪ' : 'ድፕሎማ',
+      'ደረጃ': c.yearLevel || '-',
+      'ሰሚስተር': c.semester ? getSemesterLabel(c.semester, 'am') : '-',
+      'ክሬዲት': c.creditHours || 0,
+      'ምድብ': c.category || '-',
+      'መምህር': c.instructorName || '-',
+      'ሁኔታ': c.status,
+      'መግለጫ': c.description || '-'
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(rows.length ? rows : [{ መልዕክት: 'ምንም የትምህርት ዓይነት የለም' }]),
+      'የትምህርት_ዓይነቶች'
+    );
+    XLSX.writeFile(wb, `የመጽሐፍ_ቅዱስ_ትቤት_የትምህርት_ዓይነቶች_${currentYear}.xlsx`);
+  };
+
+  const parsedCourseJsonResult = useMemo(() => {
+    if (courseImportKind !== 'json') return { candidates: [], error: undefined };
+    return parseBibleSchoolCoursesFromJson({
+      rawJsonText: courseJsonInput,
+      defaults: courseImportDefaults,
+      existingCourses: courses
+    });
+  }, [courseImportKind, courseJsonInput, courseImportDefaults, courses]);
+
+  const parsedCourseCandidates = useMemo(() => {
+    if (courseImportKind === 'json') return parsedCourseJsonResult.candidates;
+    if (courseImportRows.length === 0) return [];
+    return parseBibleSchoolCoursesFromRows({
+      rows: courseImportRows,
+      defaults: courseImportDefaults,
+      existingCourses: courses
+    });
+  }, [courseImportKind, parsedCourseJsonResult, courseImportRows, courseImportDefaults, courses]);
+
+  const selectedCourseCandidates = useMemo(() => {
+    const excluded = new Set(excludedCourseRows);
+    return parsedCourseCandidates.filter((c) => !excluded.has(c.rowNumber));
+  }, [parsedCourseCandidates, excludedCourseRows]);
+
+  const openCourseImportModal = (initialKind: 'json' | 'sheet' = 'json') => {
+    setCourseImportKind(initialKind);
+    setCourseJsonInput('');
+    setCourseImportFileName('');
+    setCourseImportError('');
+    setCourseImportLoading(false);
+    setCourseImportRows([]);
+    setCourseImportMode('skip_duplicates');
+    setExcludedCourseRows([]);
+    setCourseImportDefaults({
+      program: courseProgramFilter === 'all' ? 'degree' : courseProgramFilter,
+      yearLevel: YEAR_LEVEL_OPTIONS[0],
+      semester: courseSemesterFilter === 'all' ? 'sem1' : courseSemesterFilter,
+      creditHours: 3,
+      category: COURSE_CATEGORIES[0],
+      status: COURSE_STATUSES[0]
+    });
+    setIsCourseImportOpen(true);
+  };
+
+  const handleCourseImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    setCourseImportLoading(true);
+    setCourseImportError('');
+    setCourseImportFileName(file.name);
+    setExcludedCourseRows([]);
+
+    try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.json') || file.type.includes('json')) {
+        const text = await file.text();
+        setCourseImportKind('json');
+        setCourseJsonInput(text);
+        setCourseImportRows([]);
+        const check = parseBibleSchoolCoursesFromJson({
+          rawJsonText: text,
+          defaults: courseImportDefaults,
+          existingCourses: courses
+        });
+        if (check.error) {
+          setCourseImportError(t('የJSON ቅርጸቱ ትክክል አይደለም።', 'Invalid JSON format.'));
+        } else if (check.candidates.length === 0) {
+          setCourseImportError(
+            t('በJSON ፋይሉ ውስጥ ምንም የትምህርት ዓይነት አልተገኘም።', 'No valid course items found.')
+          );
+        }
+        return;
+      }
+
+      setCourseImportKind('sheet');
+      const { sheets, defaultSheetName } = await readStudentSpreadsheetFile(file);
+      const target = sheets.find((s) => s.name === defaultSheetName) || sheets[0];
+      if (!target || target.rows.length === 0) {
+        setCourseImportRows([]);
+        setCourseImportError(
+          t('በፋይሉ ውስጥ ምንም የትምህርት ዓይነቶች መረጃ አልተገኘም።', 'No course rows found in file.')
+        );
+        return;
+      }
+      setCourseImportRows(target.rows);
+    } catch (err) {
+      console.error('Course import error:', err);
+      setCourseImportError(
+        t(
+          'ፋይሉን ማንበብ አልተቻለም። .json, .xlsx, .xls ወይም .csv ይጠቀሙ።',
+          'Could not read file. Use .json, .xlsx, .xls, or .csv.'
+        )
+      );
+    } finally {
+      setCourseImportLoading(false);
+    }
+  };
+
+  const handleConfirmCourseImport = () => {
+    if (selectedCourseCandidates.length === 0) return;
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+    let nextCourses: BibleSchoolCourseRecord[] = [];
+
+    if (courseImportMode === 'replace_all') {
+      nextCourses = selectedCourseCandidates.map((c) => c.record);
+      added = nextCourses.length;
+    } else if (courseImportMode === 'update_existing') {
+      const updatesById = new Map<number, BibleSchoolCourseRecord>();
+      const newRecs: BibleSchoolCourseRecord[] = [];
+      selectedCourseCandidates.forEach((c) => {
+        if (c.matchedExistingId !== undefined) {
+          updatesById.set(c.matchedExistingId, { ...c.record, id: c.matchedExistingId });
+          updated += 1;
+        } else {
+          newRecs.push(c.record);
+          added += 1;
+        }
+      });
+      nextCourses = [...newRecs, ...courses.map((cItem) => updatesById.get(cItem.id) || cItem)];
+    } else {
+      const newRecs: BibleSchoolCourseRecord[] = [];
+      selectedCourseCandidates.forEach((c) => {
+        if (c.matchedExistingId !== undefined) {
+          skipped += 1;
+        } else {
+          newRecs.push(c.record);
+          added += 1;
+        }
+      });
+      nextCourses = [...newRecs, ...courses];
+    }
+
+    saveCoursesSafe(nextCourses);
+    setIsCourseImportOpen(false);
+    setFeedbackBanner(
+      t(
+        `✓ ${added} አዲስ የትምህርት ዓይነቶች ገብተዋል${updated > 0 ? `፣ ${updated} ተዘምነዋል` : ''}${skipped > 0 ? ` (${skipped} ነባሮች ተዘለዋል)` : ''}።`,
+        `✓ Imported ${added} new courses${updated > 0 ? `, updated ${updated}` : ''}${skipped > 0 ? ` (${skipped} skipped)` : ''}.`
+      )
+    );
+    setTimeout(() => setFeedbackBanner(''), 5000);
+  };
+
   // ==================== FINANCE QUICK RECONCILIATION STRIP ====================
   const ledgerSummary = useMemo(() => {
     let inc = 0;
@@ -1044,11 +1600,19 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                 </button>
                 <button
                   type="button"
-                  onClick={openStudentImportModal}
+                  onClick={() => openStudentImportModal('json')}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
                 >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{t('CSV / Excel አስገባ', 'Import CSV / Excel')}</span>
+                  <FileJson className="w-3.5 h-3.5" />
+                  <span>{t('JSON / CSV / Excel መቀበያ', 'Import JSON / CSV / Excel')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBibleSchoolStudentsJson(filteredStudents, currentYear)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <FileJson className="w-3.5 h-3.5" />
+                  <span>JSON</span>
                 </button>
                 <button
                   type="button"
@@ -1061,7 +1625,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                 <button
                   type="button"
                   onClick={handleExportStudentsCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>CSV</span>
@@ -1220,11 +1784,11 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                     </button>
                     <button
                       type="button"
-                      onClick={openStudentImportModal}
+                      onClick={() => openStudentImportModal('json')}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                     >
-                      <Upload className="w-3 h-3" />
-                      <span>{t('በCSV / Excel አስገባ', 'Import CSV / Excel')}</span>
+                      <FileJson className="w-3 h-3" />
+                      <span>{t('በJSON / CSV / Excel አስገባ', 'Import JSON / CSV / Excel')}</span>
                     </button>
                   </div>
                 </div>
@@ -1366,11 +1930,11 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                             </button>
                             <button
                               type="button"
-                              onClick={openStudentImportModal}
+                              onClick={() => openStudentImportModal('json')}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                             >
-                              <Upload className="w-3 h-3" />
-                              <span>{t('በCSV / Excel አስገባ', 'Import CSV / Excel')}</span>
+                              <FileJson className="w-3 h-3" />
+                              <span>{t('በJSON / CSV / Excel አስገባ', 'Import JSON / CSV / Excel')}</span>
                             </button>
                           </div>
                         </div>
@@ -1829,6 +2393,22 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                 </button>
                 <button
                   type="button"
+                  onClick={() => openTeacherImportModal('json')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                >
+                  <FileJson className="w-3.5 h-3.5" />
+                  <span>{t('JSON / Excel / CSV መቀበያ', 'Import JSON / Excel / CSV')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBibleSchoolTeachersJson(filteredTeachers, currentYear)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <FileJson className="w-3.5 h-3.5" />
+                  <span>JSON</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleExportTeachersExcel}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
@@ -1907,18 +2487,28 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
 
             {/* Instructors Content */}
             {filteredTeachers.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500 space-y-2">
+              <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500 space-y-3">
                 <p className="font-bold">
                   {t('እስካሁን የመጽሐፍ ቅዱስ ትምህርት ቤት መምህር አልተመዘገበም።', 'No instructors registered yet.')}
                 </p>
-                <button
-                  type="button"
-                  onClick={openAddTeacherModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-900 text-white font-bold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{t('የመጀመሪያውን መምህር ፕሮፋይል ፍጠር', 'Add First Instructor Profile')}</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={openAddTeacherModal}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-900 text-white font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('የመጀመሪያውን መምህር ፕሮፋይል ፍጠር', 'Add First Instructor Profile')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openTeacherImportModal('json')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-700 text-white font-bold cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('በJSON / Excel / CSV አስገባ', 'Import JSON / Excel / CSV')}</span>
+                  </button>
+                </div>
               </div>
             ) : teacherViewMode === 'cards' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -2096,6 +2686,335 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                   </tbody>
                 </table>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODE 4: BIBLE SCHOOL COURSES / SUBJECT TYPES ===================== */}
+      {mode === 'courses' && (
+        <div ref={coursesRef} className="space-y-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-blue-900" />
+                  <span>
+                    {t(
+                      'የመጽሐፍ ቅዱስ ትምህርት ቤት የትምህርት ዓይነቶች (Courses & Subjects)',
+                      'Bible School Courses & Curriculum Catalog'
+                    )}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {t(
+                    'ለድግሪ እና ለድፕሎማ ፕሮግራሞች የሚሰጡ የትምህርት ዓይነቶች ዝርዝር፣ ኮድ፣ ክሬዲት እና የተመደቡ መምህራን — በJSON፣ Excel ወይም CSV መቀበያ',
+                    'Manage Degree & Diploma subjects, course codes, credit hours, and assigned instructors via JSON, Excel, or CSV'
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => openAddCourseModal('degree')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t('አዲስ የትምህርት ዓይነት ጨምር', 'Add Course')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCourseImportModal('json')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                >
+                  <FileJson className="w-3.5 h-3.5" />
+                  <span>{t('JSON / Excel / CSV መቀበያ', 'Import JSON / Excel / CSV')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBibleSchoolCoursesJson(filteredCourses, currentYear)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <FileJson className="w-3.5 h-3.5" />
+                  <span>JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCoursesExcel}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Excel</span>
+                </button>
+                <ExportPhotoButton
+                  targetRef={coursesRef}
+                  fileName={`የመጽሐፍ_ቅዱስ_ትቤት_የትምህርት_ዓይነቶች_${currentYear}`}
+                  labelAm="በፎቶ (PNG)"
+                  labelEn="Photo (PNG)"
+                  variant="secondary"
+                  compact
+                />
+              </div>
+            </div>
+
+            {/* KPI Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                <div className="text-[11px] font-bold text-slate-500">{t('ጠቅላላ የትምህርት ዓይነቶች', 'Total Courses')}</div>
+                <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+                  {courseStats.total.toLocaleString()}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                  {t('የሁለቱም ፕሮግራም፦', 'Shared:')} {courseStats.both}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                <div className="text-[11px] font-bold text-slate-500">{t('የድግሪ ትምህርቶች (Degree)', 'Degree Courses')}</div>
+                <div className="text-xl font-extrabold text-blue-950 tabular-nums mt-0.5">
+                  {courseStats.degree.toLocaleString()}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {t('ድግሪ + የጋራ፦', 'Incl. Shared:')} {courseStats.degree + courseStats.both}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                <div className="text-[11px] font-bold text-slate-500">{t('የድፕሎማ ትምህርቶች (Diploma)', 'Diploma Courses')}</div>
+                <div className="text-xl font-extrabold text-amber-900 tabular-nums mt-0.5">
+                  {courseStats.diploma.toLocaleString()}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {t('ድፕሎማ + የጋራ፦', 'Incl. Shared:')} {courseStats.diploma + courseStats.both}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                <div className="text-[11px] font-bold text-slate-500">{t('ጠቅላላ የክሬዲት ሰዓት', 'Total Credit Hours')}</div>
+                <div className="text-xl font-extrabold text-emerald-800 tabular-nums mt-0.5">
+                  {courseStats.totalCredits.toLocaleString()}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {t('የተመዘገቡ መምህራን፦', 'Instructors:')} {teachers.length}
+                </div>
+              </div>
+            </div>
+
+            {/* Filter & Search Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 print:hidden">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl">
+                  {(
+                    [
+                      { id: 'all', label: t(`ሁሉም (${courses.length})`, `All (${courses.length})`) },
+                      { id: 'degree', label: t('ድግሪ', 'Degree') },
+                      { id: 'diploma', label: t('ድፕሎማ', 'Diploma') },
+                      { id: 'both', label: t('ለሁለቱም', 'Both') }
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCourseProgramFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                        courseProgramFilter === tab.id
+                          ? 'bg-blue-900 text-white'
+                          : 'text-slate-700 hover:bg-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  value={courseSemesterFilter}
+                  onChange={(e) => setCourseSemesterFilter(e.target.value as 'all' | BibleSchoolSemesterKey)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+                >
+                  <option value="all">{t('ሁሉም ሰሚስተሮች', 'All Semesters')}</option>
+                  {SEMESTER_OPTIONS.map((s) => (
+                    <option key={s.key} value={s.key}>
+                      {lang === 'en' ? s.labelEn : s.labelAm}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="relative min-w-[220px] flex-1 max-w-sm">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={courseSearch}
+                  onChange={(e) => setCourseSearch(e.target.value)}
+                  placeholder={t('የትምህርት ዓይነት፣ ኮድ፣ ምድብ ወይም መምህር ፈልግ...', 'Search course, code, category, instructor...')}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Courses Empty State / Mobile Cards / Desktop Table */}
+            {filteredCourses.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500 space-y-3">
+                <p className="font-bold">
+                  {t(
+                    'እስካሁን የትምህርት ዓይነት አልተመዘገበም። በእጅ ይጨምሩ ወይም በJSON / Excel / CSV ይቀበሉ።',
+                    'No courses registered yet. Add manually or import via JSON / Excel / CSV.'
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAddCourseModal('degree')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-900 text-white font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('የመጀመሪያውን ትምህርት መዝግብ', 'Add First Course')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCourseImportModal('json')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-700 text-white font-bold cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('በJSON / Excel / CSV አስገባ', 'Import JSON / Excel / CSV')}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Mobile Cards */}
+                <div className="lg:hidden space-y-2.5">
+                  {filteredCourses.map((c, idx) => (
+                    <div key={c.id} className="border border-slate-200 rounded-xl p-3.5 bg-white space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 break-words">
+                            {idx + 1}. {c.title}
+                          </div>
+                          {c.titleEn && <div className="text-[11px] text-slate-500">{c.titleEn}</div>}
+                          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                            {c.courseCode ? `${c.courseCode} · ` : ''}
+                            {c.program === 'both' ? t('ድግሪና ድፕሎማ', 'Both') : getProgramShort(c.program, lang)}
+                            {c.yearLevel ? ` · ${c.yearLevel}` : ''}
+                            {c.creditHours ? ` · ${c.creditHours} ${t('ክሬዲት', 'Cr')}` : ''}
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-700 shrink-0">{c.status}</span>
+                      </div>
+                      {(c.category || c.instructorName) && (
+                        <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                          {c.category && <span>{c.category}</span>}
+                          {c.category && c.instructorName && <span> · </span>}
+                          {c.instructorName && (
+                            <span className="font-bold text-blue-900">
+                              {t('መምህር፦ ', 'Instructor: ')}{c.instructorName}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex justify-end gap-1.5 pt-1 border-t border-slate-100 print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => openEditCourseModal(c)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          <span>{t('አርትዕ', 'Edit')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => saveCoursesSafe(courses.filter((item) => item.id !== c.id))}
+                          className="p-1.5 rounded-lg bg-rose-50 text-rose-600 cursor-pointer"
+                          title={t('ሰርዝ', 'Delete')}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden lg:block overflow-x-auto max-w-full border border-slate-200 rounded-xl">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-900 text-white">
+                      <tr>
+                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">#</th>
+                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">{t('ኮድ', 'Code')}</th>
+                        <th className="px-3 py-2.5 font-bold">{t('የትምህርት ዓይነት / ምድብ', 'Course Title & Category')}</th>
+                        <th className="px-3 py-2.5 font-bold">{t('ፕሮግራም / ደረጃ', 'Program & Level')}</th>
+                        <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">{t('ክሬዲት', 'Credits')}</th>
+                        <th className="px-3 py-2.5 font-bold">{t('መምህር', 'Instructor')}</th>
+                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">{t('ሁኔታ', 'Status')}</th>
+                        <th className="px-3 py-2.5 font-bold text-right sticky right-0 bg-slate-900 print:hidden">{t('ተግባር', 'Actions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {filteredCourses.map((c, idx) => (
+                        <tr key={c.id} className="hover:bg-slate-50 group">
+                          <td className={`px-3 ${rowPad} tabular-nums text-slate-500`}>{idx + 1}</td>
+                          <td className={`px-3 ${rowPad} font-mono text-[11px] text-slate-700 whitespace-nowrap`}>
+                            {c.courseCode || '-'}
+                          </td>
+                          <td className={`px-3 ${rowPad}`}>
+                            <div className="font-bold text-slate-900">{c.title}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {c.titleEn ? `${c.titleEn}` : ''}
+                              {c.titleEn && c.category ? ' · ' : ''}
+                              {c.category || ''}
+                            </div>
+                          </td>
+                          <td className={`px-3 ${rowPad}`}>
+                            <div
+                              className={`font-extrabold ${
+                                c.program === 'degree'
+                                  ? 'text-blue-900'
+                                  : c.program === 'diploma'
+                                    ? 'text-amber-800'
+                                    : 'text-indigo-900'
+                              }`}
+                            >
+                              {c.program === 'both'
+                                ? t('ድግሪና ድፕሎማ', 'Both Programs')
+                                : getProgramShort(c.program, lang)}
+                              {c.yearLevel ? ` · ${c.yearLevel}` : ''}
+                            </div>
+                            {c.semester && (
+                              <div className="text-[10px] text-slate-500">{getSemesterLabel(c.semester, lang)}</div>
+                            )}
+                          </td>
+                          <td className={`px-3 ${rowPad} text-right tabular-nums font-bold text-slate-800 whitespace-nowrap`}>
+                            {c.creditHours ? `${c.creditHours}` : '-'}
+                          </td>
+                          <td className={`px-3 ${rowPad} font-semibold text-slate-800`}>
+                            {c.instructorName || '-'}
+                          </td>
+                          <td className={`px-3 ${rowPad} text-[11px] font-bold text-slate-700 whitespace-nowrap`}>
+                            {c.status}
+                          </td>
+                          <td className={`px-3 ${rowPad} text-right sticky right-0 bg-white group-hover:bg-slate-50 border-l border-slate-100 print:hidden`}>
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditCourseModal(c)}
+                                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                                title={t('አርትዕ', 'Edit')}
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => saveCoursesSafe(courses.filter((item) => item.id !== c.id))}
+                                className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer"
+                                title={t('ሰርዝ', 'Delete')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -2777,6 +3696,27 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                   placeholder={t('ምሳሌ፦ ስልታዊ ነገረ መለኮት፣ የአዲስ ኪዳን ጥናት፣ የስብከት ዘዴ (Homiletics)...', 'e.g., Systematic Theology, New Testament Survey...')}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
                 />
+                {courses.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-500">
+                      {t('ከትምህርት ዓይነቶች ጨምር፦', 'Quick-add from Courses:')}
+                    </span>
+                    {courses.slice(0, 8).map((crs) => (
+                      <button
+                        key={crs.id}
+                        type="button"
+                        onClick={() => {
+                          const cur = tCourses.trim();
+                          if (cur.includes(crs.title)) return;
+                          setTCourses(cur ? `${cur}፣ ${crs.title}` : crs.title);
+                        }}
+                        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-[10px] font-bold text-slate-700 cursor-pointer"
+                      >
+                        + {crs.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -2996,7 +3936,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
         </div>
       )}
 
-      {/* ===================== MODAL: CSV & EXCEL BULK STUDENT ACCEPTANCE ===================== */}
+      {/* ===================== MODAL: JSON, CSV & EXCEL BULK STUDENT RECEIVER ===================== */}
       {isImportModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
@@ -3004,18 +3944,18 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
             <div className="bg-indigo-950 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h4 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-amber-300 shrink-0" />
+                  <FileJson className="w-4 h-4 text-amber-300 shrink-0" />
                   <span className="break-words leading-snug">
                     {t(
-                      'የመጽሐፍ ቅዱስ ትምህርት ቤት ተማሪዎችን በCSV / Excel መቀበያ',
-                      'Bible School CSV & Excel Student Acceptance'
+                      'የመጽሐፍ ቅዱስ ትምህርት ቤት ተማሪዎች ስም ዝርዝር መቀበያ (JSON / CSV / Excel)',
+                      'Bible School Student Roster Receiver (JSON, CSV & Excel)'
                     )}
                   </span>
                 </h4>
                 <p className="text-[11px] text-indigo-200 mt-0.5 break-words leading-snug">
                   {t(
-                    'የድግሪ እና የድፕሎማ ተማሪዎችን ዝርዝር (.xlsx, .xls, .csv) በአንድ ጊዜ አረጋግጠው ይመዝግቡ',
-                    'Upload, preview, map columns, and bulk-enroll Degree & Diploma students from Excel or CSV'
+                    'የድግሪ እና የድፕሎማ ተማሪዎችን ዝርዝር በJSON (.json ወይም Paste) እንዲሁም በExcel/CSV (.xlsx, .csv) አረጋግጠው ይቀበሉ',
+                    'Import Degree & Diploma student lists via JSON (.json upload or paste) or Excel / CSV'
                   )}
                 </p>
               </div>
@@ -3030,41 +3970,154 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
 
             {/* Scrollable Body */}
             <div className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
-              {/* Step 1: Template Download & File Upload */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5 flex flex-col justify-between">
-                  <div>
-                    <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                      <Download className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>{t('1. የናሙና ቅጽ ያውርዱ (አማራጭ)', '1. Download Sample Templates')}</span>
+              {/* Source Switcher: JSON vs CSV/Excel */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportSourceKind('json');
+                      setImportError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                      importSourceKind === 'json'
+                        ? 'bg-indigo-900 text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('JSON መቀበያ (ፋይል ወይም Paste)', 'JSON Receiver (File or Paste)')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportSourceKind('sheet');
+                      setImportError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                      importSourceKind === 'sheet'
+                        ? 'bg-indigo-900 text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('CSV / Excel ፋይል', 'CSV / Excel File')}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolStudentSampleJson(currentYear, chapelList[0] || '')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('JSON ናሙና', 'JSON Sample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolSampleExcel(currentYear, chapelList[0] || '')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('Excel ናሙና', 'Excel Sample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolSampleCsv(currentYear, chapelList[0] || '')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t('CSV ናሙና', 'CSV Sample')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Hidden shared file input accepting JSON, CSV & Excel */}
+              <input
+                ref={importFileInputRef}
+                type="file"
+                accept=".json,.xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleStudentImportFile(file);
+                }}
+              />
+
+              {importSourceKind === 'json' ? (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsImportDragging(true);
+                    }}
+                    onDragLeave={() => setIsImportDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsImportDragging(false);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) void handleStudentImportFile(file);
+                    }}
+                    onClick={() => importFileInputRef.current?.click()}
+                    className={`lg:col-span-4 border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition ${
+                      isImportDragging
+                        ? 'border-indigo-600 bg-indigo-50'
+                        : 'border-slate-300 bg-slate-50/70 hover:border-indigo-500 hover:bg-indigo-50/40'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center mb-2">
+                      <FileJson className="w-5 h-5" />
                     </div>
-                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                    <div className="font-extrabold text-slate-900">
+                      {importLoading
+                        ? t('JSON በመነበብ ላይ...', 'Reading JSON...')
+                        : importFileName
+                          ? importFileName
+                          : t('.json ፋይል ይምረጡ ወይም ጎትተው ይጣሉ', 'Click or drop .json file')}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                       {t(
-                        'በናሙናው መሰረት ሙሉ ስም፣ ጾታ፣ ስልክ፣ ቻፕል፣ ፕሮግራም (ድግሪ/ድፕሎማ) እና የተከፈለ ብር ሞልተው መጫን ይችላሉ፤ ወይም የራስዎን ነባር ፋይል በቀጥታ ይምረጡ።',
-                        'Fill the sample template with student details or upload any existing Excel/CSV spreadsheet.'
+                        'Array ([...]), { "students": [...] }, ወይም የስም ዝርዝር JSON ይደገፋል',
+                        'Supports [...], { "students": [...] }, or plain name arrays'
                       )}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => downloadBibleSchoolSampleExcel(currentYear, chapelList[0] || '')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
-                      <span>{t('የExcel ናሙና (.xlsx)', 'Excel Sample (.xlsx)')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => downloadBibleSchoolSampleCsv(currentYear, chapelList[0] || '')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{t('የCSV ናሙና (.csv)', 'CSV Sample (.csv)')}</span>
-                    </button>
+
+                  <div className="lg:col-span-8 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-extrabold text-slate-800">
+                        {t('ወይም JSON ጽሑፍ እዚህ ይለጥፉ (Paste JSON)', 'Or paste Student Roster JSON below')}
+                      </label>
+                      {studentJsonInput && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentJsonInput('');
+                            setImportFileName('');
+                            setImportError('');
+                          }}
+                          className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          {t('አጽዳ', 'Clear')}
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={studentJsonInput}
+                      onChange={(e) => {
+                        setStudentJsonInput(e.target.value);
+                        setImportError('');
+                        setExcludedCandidateRows([]);
+                      }}
+                      placeholder={`[\n  { "name": "አበበ ከበደ", "gender": "ወ", "program": "ድግሪ", "semester": "1ኛ ሰሚስተር", "phone": "0911223344", "paidAmount": 1000 }\n]`}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white font-mono text-[11px] leading-relaxed"
+                    />
                   </div>
                 </div>
-
+              ) : (
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -3078,23 +4131,12 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                     if (file) void handleStudentImportFile(file);
                   }}
                   onClick={() => importFileInputRef.current?.click()}
-                  className={`lg:col-span-7 border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition ${
+                  className={`border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition ${
                     isImportDragging
                       ? 'border-indigo-600 bg-indigo-50'
                       : 'border-slate-300 bg-slate-50/70 hover:border-indigo-500 hover:bg-indigo-50/40'
                   }`}
                 >
-                  <input
-                    ref={importFileInputRef}
-                    type="file"
-                    accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv,.txt"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) void handleStudentImportFile(file);
-                    }}
-                  />
                   <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center mb-2">
                     <Upload className="w-5 h-5" />
                   </div>
@@ -3104,23 +4146,29 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                       : importFileName
                         ? t(`የተመረጠ ፋይል፦ ${importFileName}`, `Selected: ${importFileName}`)
                         : t(
-                            '2. CSV ወይም Excel ፋይል እዚህ ጎትተው ይጣሉ ወይም ለመምረጥ ይጫኑ',
-                            '2. Drag & drop CSV / Excel file here or click to browse'
+                            'CSV ወይም Excel ፋይል እዚህ ጎትተው ይጣሉ ወይም ለመምረጥ ይጫኑ',
+                            'Drag & drop CSV / Excel file here or click to browse'
                           )}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">
                     {t(
-                      'የሚደገፉ ፋይሎች፦ .xlsx, .xls, .csv, .tsv (አማርኛ UTF-8 ሙሉ በሙሉ ይደግፋል)',
-                      'Supported formats: .xlsx, .xls, .csv, .tsv (Full Amharic UTF-8 support)'
+                      'የሚደገፉ ፋይሎች፦ .xlsx, .xls, .csv, .tsv, .json (አማርኛ UTF-8 ሙሉ በሙሉ ይደግፋል)',
+                      'Supported formats: .xlsx, .xls, .csv, .tsv, .json (Full Amharic UTF-8 support)'
                     )}
                   </div>
                 </div>
-              </div>
+              )}
 
-              {importError && (
+              {(importError || (importSourceKind === 'json' && jsonParsedResult.error)) && (
                 <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 flex items-start gap-2 font-bold">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                  <span>{importError}</span>
+                  <span>
+                    {importError ||
+                      t(
+                        'የገባው JSON ትክክለኛ አይደለም። እባክዎ ቅንፎችን እና ኮማዎችን ያረጋግጡ።',
+                        'Invalid JSON syntax. Please check brackets, quotes, and commas.'
+                      )}
+                  </span>
                 </div>
               )}
 
@@ -3259,11 +4307,14 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                 </div>
               </div>
 
-              {/* Column Mapping & Parsed Results */}
-              {activeImportSheet && columnMapping && (
+              {/* Sheet & Column Mapping + Parsed Results (for JSON OR Sheet) */}
+              {(importSourceKind === 'json'
+                ? parsedImportCandidates.length > 0
+                : Boolean(activeImportSheet && columnMapping)) && (
                 <>
-                  {/* Collapsible Column Mapping */}
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  {/* Collapsible Column Mapping (Spreadsheet mode only) */}
+                  {importSourceKind === 'sheet' && activeImportSheet && columnMapping && (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setShowColumnMapper((v) => !v)}
@@ -3342,7 +4393,8 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                         })}
                       </div>
                     )}
-                  </div>
+                    </div>
+                  )}
 
                   {/* Summary Stats & Import Mode Options */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -3635,7 +4687,10 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                       `${selectedImportCandidates.length} ተማሪዎች ለምዝገባ ተዘጋጅተዋል።`,
                       `${selectedImportCandidates.length} students ready to import.`
                     )
-                  : t('ለመቀበል CSV ወይም Excel ፋይል ይምረጡ።', 'Select a CSV or Excel file to continue.')}
+                  : t(
+                      'ለመቀበል JSON ይለጥፉ/ይምረጡ ወይም CSV/Excel ፋይል ይምረጡ።',
+                      'Paste/upload JSON or select a CSV/Excel file to continue.'
+                    )}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3658,6 +4713,896 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                       `Accept & Enroll (${selectedImportCandidates.length})`
                     )}
                   </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODAL: BULK TEACHER RECEIVER (JSON / EXCEL / CSV) ===================== */}
+      {isTeacherImportOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="bg-indigo-950 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h4 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
+                  <FileJson className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>
+                    {t(
+                      'የመጽሐፍ ቅዱስ ትምህርት ቤት መምህራን መቀበያ (JSON / Excel / CSV)',
+                      'Bible School Instructors Receiver (JSON / Excel / CSV)'
+                    )}
+                  </span>
+                </h4>
+                <p className="text-[11px] text-indigo-200 mt-0.5">
+                  {t(
+                    'የመምህራንን ስም ዝርዝር፣ የትምህርት ደረጃ እና የሚያስተምሯቸውን ትምህርቶች በJSON ወይም በExcel/CSV አረጋግጠው ይቀበሉ',
+                    'Import instructor profiles, degrees, and courses from JSON, Excel, or CSV'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTeacherImportOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-indigo-900 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeacherImportKind('json');
+                      setTeacherImportError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                      teacherImportKind === 'json' ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('JSON መቀበያ', 'JSON Receiver')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeacherImportKind('sheet');
+                      setTeacherImportError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                      teacherImportKind === 'sheet' ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('Excel / CSV ፋይል', 'Excel / CSV File')}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolTeacherSampleJson(currentYear, chapelList[0] || '')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('JSON ናሙና', 'JSON Sample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolTeacherSampleExcel(currentYear, chapelList[0] || '')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('Excel ናሙና', 'Excel Sample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolTeacherSampleCsv(currentYear, chapelList[0] || '')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t('CSV ናሙና', 'CSV Sample')}</span>
+                  </button>
+                </div>
+              </div>
+
+              <input
+                ref={teacherImportInputRef}
+                type="file"
+                accept=".json,.xlsx,.xls,.csv,.tsv,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleTeacherImportFile(file);
+                }}
+              />
+
+              {teacherImportKind === 'json' ? (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => teacherImportInputRef.current?.click()}
+                    className="lg:col-span-4 border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-4 bg-slate-50/70 flex flex-col items-center justify-center text-center cursor-pointer"
+                  >
+                    <FileJson className="w-6 h-6 text-indigo-700 mb-1.5" />
+                    <span className="font-extrabold text-slate-900">
+                      {teacherImportFileName || t('.json ፋይል ይምረጡ', 'Choose .json File')}
+                    </span>
+                    <span className="text-[11px] text-slate-500 mt-1">
+                      {t('Array ወይም { "teachers": [...] }', 'Array or { "teachers": [...] }')}
+                    </span>
+                  </button>
+                  <div className="lg:col-span-8 space-y-1.5">
+                    <label className="block font-extrabold text-slate-800">
+                      {t('ወይም የመምህራን JSON እዚህ ይለጥፉ (Paste JSON)', 'Or paste Instructors JSON')}
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={teacherJsonInput}
+                      onChange={(e) => {
+                        setTeacherJsonInput(e.target.value);
+                        setTeacherImportError('');
+                        setExcludedTeacherRows([]);
+                      }}
+                      placeholder={`[\n  { "name": "መጋቢ ዳዊት ተስፋዬ", "qualification": "ማስተርስ", "programScope": "both", "coursesTaught": "ስልታዊ ነገረ መለኮት", "phone": "0911445566" }\n]`}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => teacherImportInputRef.current?.click()}
+                  className="w-full border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-5 bg-slate-50/70 flex flex-col items-center justify-center text-center cursor-pointer"
+                >
+                  <Upload className="w-6 h-6 text-indigo-700 mb-1.5" />
+                  <span className="font-extrabold text-slate-900">
+                    {teacherImportLoading
+                      ? t('በመነበብ ላይ...', 'Reading file...')
+                      : teacherImportFileName || t('Excel ወይም CSV ፋይል ይምረጡ (.xlsx, .csv)', 'Select Excel or CSV file')}
+                  </span>
+                </button>
+              )}
+
+              {(teacherImportError || (teacherImportKind === 'json' && parsedTeacherJsonResult.error)) && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 flex items-start gap-2 font-bold">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>
+                    {teacherImportError || t('የገባው JSON ትክክለኛ አይደለም።', 'Invalid JSON format.')}
+                  </span>
+                </div>
+              )}
+
+              {/* Defaults */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ፕሮግራም', 'Default Scope')}</label>
+                  <select
+                    value={teacherImportDefaults.programScope}
+                    onChange={(e) =>
+                      setTeacherImportDefaults((p) => ({
+                        ...p,
+                        programScope: e.target.value as 'degree' | 'diploma' | 'both'
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    <option value="both">{t('ለሁለቱም', 'Both')}</option>
+                    <option value="degree">{t('ድግሪ', 'Degree')}</option>
+                    <option value="diploma">{t('ድፕሎማ', 'Diploma')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ የት/ደረጃ', 'Default Qualification')}</label>
+                  <select
+                    value={teacherImportDefaults.qualification}
+                    onChange={(e) =>
+                      setTeacherImportDefaults((p) => ({ ...p, qualification: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    {TEACHER_QUALIFICATIONS.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ቅጥር', 'Employment')}</label>
+                  <select
+                    value={teacherImportDefaults.employmentType}
+                    onChange={(e) =>
+                      setTeacherImportDefaults((p) => ({ ...p, employmentType: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    {TEACHER_EMPLOYMENT_TYPES.map((et) => (
+                      <option key={et} value={et}>
+                        {et}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ሁኔታ', 'Status')}</label>
+                  <select
+                    value={teacherImportDefaults.status}
+                    onChange={(e) =>
+                      setTeacherImportDefaults((p) => ({ ...p, status: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    {TEACHER_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {parsedTeacherCandidates.length > 0 && (
+                <>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-slate-800">{t('የአመዘጋገብ ሁኔታ፦', 'Import Strategy:')}</span>
+                    {(
+                      [
+                        { id: 'skip_duplicates', label: t('አዲሶችን ብቻ ጨምር', 'Add New Only') },
+                        { id: 'update_existing', label: t('አዲሶችን ጨምርና ነባሮችን አዘምን', 'Add & Update Existing') },
+                        { id: 'replace_all', label: t('ነባሩን ዝርዝር ተካ', 'Replace All') }
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setTeacherImportMode(opt.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                          teacherImportMode === opt.id
+                            ? 'bg-indigo-900 text-white border-indigo-900'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="max-h-60 overflow-y-auto overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead className="bg-slate-900 text-white sticky top-0">
+                          <tr>
+                            <th className="px-2.5 py-2 w-8">#</th>
+                            <th className="px-2.5 py-2">{t('የመምህር ስም', 'Name')}</th>
+                            <th className="px-2 py-2">{t('የትምህርት ደረጃ', 'Qualification')}</th>
+                            <th className="px-2 py-2">{t('ፕሮግራም', 'Scope')}</th>
+                            <th className="px-2 py-2">{t('ትምህርቶች', 'Courses')}</th>
+                            <th className="px-2.5 py-2">{t('ሁኔታ', 'Match')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {parsedTeacherCandidates.map((c) => {
+                            const checked = !excludedTeacherRows.includes(c.rowNumber);
+                            const bt = c.record;
+                            return (
+                              <tr key={c.rowNumber} className={checked ? 'hover:bg-slate-50' : 'opacity-50 bg-slate-50'}>
+                                <td className="px-2.5 py-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setExcludedTeacherRows((prev) =>
+                                        prev.includes(c.rowNumber)
+                                          ? prev.filter((r) => r !== c.rowNumber)
+                                          : [...prev, c.rowNumber]
+                                      )
+                                    }
+                                  />
+                                </td>
+                                <td className="px-2.5 py-2 font-bold text-slate-900">
+                                  {bt.name}
+                                  {bt.phone && <div className="font-mono text-[10px] text-slate-500">{bt.phone}</div>}
+                                </td>
+                                <td className="px-2 py-2 text-blue-900 font-semibold">{bt.qualification}</td>
+                                <td className="px-2 py-2 font-semibold">
+                                  {bt.programScope === 'both'
+                                    ? t('ሁለቱም', 'Both')
+                                    : getProgramShort(bt.programScope, lang)}
+                                </td>
+                                <td className="px-2 py-2 text-slate-700">{bt.coursesTaught}</td>
+                                <td className="px-2.5 py-2">
+                                  <span className="font-bold text-[10px] text-indigo-800">
+                                    {c.matchedExistingId ? t('ቀድሞ አለ', 'Existing') : t('አዲስ', 'New')}
+                                  </span>
+                                  {c.matchedSourceLabel && (
+                                    <div className="text-[10px] text-emerald-700 font-semibold">
+                                      {c.matchedSourceLabel}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+              <div className="text-slate-600 font-semibold">
+                {selectedTeacherCandidates.length > 0
+                  ? t(
+                      `${selectedTeacherCandidates.length} መምህራን ለመቀበል ተዘጋጅተዋል።`,
+                      `${selectedTeacherCandidates.length} instructors ready.`
+                    )
+                  : t('JSON ይለጥፉ ወይም ፋይል ይምረጡ።', 'Paste JSON or select a file.')}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsTeacherImportOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold cursor-pointer"
+                >
+                  {t('ተው', 'Cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedTeacherCandidates.length === 0 || teacherImportLoading}
+                  onClick={handleConfirmTeacherImport}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{t(`መምህራኑን ተቀበል (${selectedTeacherCandidates.length})`, `Accept (${selectedTeacherCandidates.length})`)}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODAL: ADD/EDIT COURSE ===================== */}
+      {isCourseModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-3">
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden">
+            <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+              <h4 className="text-sm font-extrabold">
+                {editingCourseId !== null
+                  ? t('የትምህርት ዓይነት አርትዕ', 'Edit Course')
+                  : t('አዲስ የትምህርት ዓይነት መዝግብ', 'Add Bible School Course')}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsCourseModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCourseSubmit} className="p-5 overflow-y-auto space-y-3.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {t('የትምህርት ዓይነት ስም (በአማርኛ) *', 'Course Title *')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cTitle}
+                    onChange={(e) => setCTitle(e.target.value)}
+                    placeholder={t('ለምሳሌ፦ ስልታዊ ነገረ መለኮት', 'e.g., Systematic Theology')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('የኮርስ ኮድ', 'Course Code')}</label>
+                  <input
+                    type="text"
+                    value={cCode}
+                    onChange={(e) => setCCode(e.target.value)}
+                    placeholder="THEO-101"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('በእንግሊዝኛ (አማራጭ)', 'English Title (Optional)')}</label>
+                  <input
+                    type="text"
+                    value={cTitleEn}
+                    onChange={(e) => setCTitleEn(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('ምድብ / ዘርፍ', 'Category')}</label>
+                  <select
+                    value={cCategory}
+                    onChange={(e) => setCCategory(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                  >
+                    {COURSE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('ፕሮግራም', 'Program')}</label>
+                  <select
+                    value={cProgram}
+                    onChange={(e) => setCProgram(e.target.value as 'degree' | 'diploma' | 'both')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                  >
+                    <option value="degree">{t('ድግሪ', 'Degree')}</option>
+                    <option value="diploma">{t('ድፕሎማ', 'Diploma')}</option>
+                    <option value="both">{t('ለሁለቱም', 'Both')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('ደረጃ', 'Level')}</label>
+                  <select
+                    value={cYearLevel}
+                    onChange={(e) => setCYearLevel(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                  >
+                    {YEAR_LEVEL_OPTIONS.map((yl) => (
+                      <option key={yl} value={yl}>
+                        {yl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('ሰሚስተር', 'Semester')}</label>
+                  <select
+                    value={cSemester}
+                    onChange={(e) => setCSemester(e.target.value as BibleSchoolSemesterKey)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                  >
+                    {SEMESTER_OPTIONS.map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {lang === 'en' ? s.labelEn : s.labelAm}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('ክሬዲት ሰዓት', 'Credit Hours')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={cCredits}
+                    onChange={(e) => setCCredits(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('የተመደበ መምህር', 'Assigned Instructor')}</label>
+                  <input
+                    type="text"
+                    value={cInstructor}
+                    onChange={(e) => setCInstructor(e.target.value)}
+                    placeholder={t('የመምህር ስም...', 'Instructor name...')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                  />
+                  {teachers.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {teachers.slice(0, 5).map((bt) => (
+                        <button
+                          key={bt.id}
+                          type="button"
+                          onClick={() => setCInstructor(bt.name)}
+                          className="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-blue-50 text-[10px] font-semibold text-slate-700 cursor-pointer"
+                        >
+                          {bt.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('ሁኔታ', 'Status')}</label>
+                  <select
+                    value={cStatus}
+                    onChange={(e) => setCStatus(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                  >
+                    {COURSE_STATUSES.map((cs) => (
+                      <option key={cs} value={cs}>
+                        {cs}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{t('መግለጫ (Syllabus / Notes)', 'Description')}</label>
+                <textarea
+                  rows={2}
+                  value={cDescription}
+                  onChange={(e) => setCDescription(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsCourseModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold cursor-pointer"
+                >
+                  {t('ተው', 'Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-extrabold cursor-pointer"
+                >
+                  {editingCourseId !== null ? t('አዘምን', 'Save Changes') : t('መዝግብ', 'Save Course')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODAL: BULK COURSE RECEIVER (JSON / EXCEL / CSV) ===================== */}
+      {isCourseImportOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="bg-indigo-950 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h4 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
+                  <FileJson className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>
+                    {t(
+                      'የትምህርት ዓይነቶች መቀበያ (JSON / Excel / CSV)',
+                      'Bible School Courses Receiver (JSON / Excel / CSV)'
+                    )}
+                  </span>
+                </h4>
+                <p className="text-[11px] text-indigo-200 mt-0.5">
+                  {t(
+                    'የድግሪ እና የድፕሎማ የትምህርት ዓይነቶችን፣ ኮዶችን እና ክሬዲት ሰዓቶችን በJSON ወይም በExcel/CSV ይቀበሉ',
+                    'Import Degree & Diploma courses, codes, and credit hours via JSON, Excel, or CSV'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCourseImportOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-indigo-900 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex p-1 bg-slate-100 rounded-xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCourseImportKind('json');
+                      setCourseImportError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                      courseImportKind === 'json' ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('JSON መቀበያ', 'JSON Receiver')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCourseImportKind('sheet');
+                      setCourseImportError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                      courseImportKind === 'sheet' ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('Excel / CSV ፋይል', 'Excel / CSV File')}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolCourseSampleJson(currentYear)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5" />
+                    <span>{t('JSON ናሙና', 'JSON Sample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolCourseSampleExcel(currentYear)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('Excel ናሙና', 'Excel Sample')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBibleSchoolCourseSampleCsv(currentYear)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t('CSV ናሙና', 'CSV Sample')}</span>
+                  </button>
+                </div>
+              </div>
+
+              <input
+                ref={courseImportInputRef}
+                type="file"
+                accept=".json,.xlsx,.xls,.csv,.tsv,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleCourseImportFile(file);
+                }}
+              />
+
+              {courseImportKind === 'json' ? (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => courseImportInputRef.current?.click()}
+                    className="lg:col-span-4 border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-4 bg-slate-50/70 flex flex-col items-center justify-center text-center cursor-pointer"
+                  >
+                    <FileJson className="w-6 h-6 text-indigo-700 mb-1.5" />
+                    <span className="font-extrabold text-slate-900">
+                      {courseImportFileName || t('.json ፋይል ይምረጡ', 'Choose .json File')}
+                    </span>
+                    <span className="text-[11px] text-slate-500 mt-1">
+                      {t('Array ወይም { "courses": [...] }', 'Array or { "courses": [...] }')}
+                    </span>
+                  </button>
+                  <div className="lg:col-span-8 space-y-1.5">
+                    <label className="block font-extrabold text-slate-800">
+                      {t('ወይም የትምህርት ዓይነቶች JSON እዚህ ይለጥፉ (Paste JSON)', 'Or paste Courses JSON')}
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={courseJsonInput}
+                      onChange={(e) => {
+                        setCourseJsonInput(e.target.value);
+                        setCourseImportError('');
+                        setExcludedCourseRows([]);
+                      }}
+                      placeholder={`[\n  { "courseCode": "THEO-101", "title": "መግቢያ ለስልታዊ ነገረ መለኮት", "program": "degree", "creditHours": 3, "instructorName": "መጋቢ ዳዊት ተስፋዬ" }\n]`}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => courseImportInputRef.current?.click()}
+                  className="w-full border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-5 bg-slate-50/70 flex flex-col items-center justify-center text-center cursor-pointer"
+                >
+                  <Upload className="w-6 h-6 text-indigo-700 mb-1.5" />
+                  <span className="font-extrabold text-slate-900">
+                    {courseImportLoading
+                      ? t('በመነበብ ላይ...', 'Reading file...')
+                      : courseImportFileName || t('Excel ወይም CSV ፋይል ይምረጡ (.xlsx, .csv)', 'Select Excel or CSV file')}
+                  </span>
+                </button>
+              )}
+
+              {(courseImportError || (courseImportKind === 'json' && parsedCourseJsonResult.error)) && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 flex items-start gap-2 font-bold">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>
+                    {courseImportError || t('የገባው JSON ትክክለኛ አይደለም።', 'Invalid JSON format.')}
+                  </span>
+                </div>
+              )}
+
+              {/* Defaults */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ፕሮግራም', 'Default Program')}</label>
+                  <select
+                    value={courseImportDefaults.program}
+                    onChange={(e) =>
+                      setCourseImportDefaults((p) => ({
+                        ...p,
+                        program: e.target.value as 'degree' | 'diploma' | 'both'
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    <option value="degree">{t('ድግሪ', 'Degree')}</option>
+                    <option value="diploma">{t('ድፕሎማ', 'Diploma')}</option>
+                    <option value="both">{t('ለሁለቱም', 'Both')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ደረጃ', 'Default Level')}</label>
+                  <select
+                    value={courseImportDefaults.yearLevel}
+                    onChange={(e) =>
+                      setCourseImportDefaults((p) => ({ ...p, yearLevel: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    {YEAR_LEVEL_OPTIONS.map((yl) => (
+                      <option key={yl} value={yl}>
+                        {yl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ሰሚስተር', 'Default Semester')}</label>
+                  <select
+                    value={courseImportDefaults.semester}
+                    onChange={(e) =>
+                      setCourseImportDefaults((p) => ({
+                        ...p,
+                        semester: e.target.value as BibleSchoolSemesterKey
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  >
+                    {SEMESTER_OPTIONS.map((so) => (
+                      <option key={so.key} value={so.key}>
+                        {lang === 'en' ? so.labelEn : so.labelAm}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('ነባሪ ክሬዲት', 'Default Credits')}</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={courseImportDefaults.creditHours}
+                    onChange={(e) =>
+                      setCourseImportDefaults((p) => ({
+                        ...p,
+                        creditHours: Math.max(1, Number(e.target.value) || 3)
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              {parsedCourseCandidates.length > 0 && (
+                <>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-slate-800">{t('የአመዘጋገብ ሁኔታ፦', 'Import Strategy:')}</span>
+                    {(
+                      [
+                        { id: 'skip_duplicates', label: t('አዲሶችን ብቻ ጨምር', 'Add New Only') },
+                        { id: 'update_existing', label: t('አዲሶችን ጨምርና ነባሮችን አዘምን', 'Add & Update Existing') },
+                        { id: 'replace_all', label: t('ነባሩን ዝርዝር ተካ', 'Replace All') }
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setCourseImportMode(opt.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                          courseImportMode === opt.id
+                            ? 'bg-indigo-900 text-white border-indigo-900'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="max-h-60 overflow-y-auto overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead className="bg-slate-900 text-white sticky top-0">
+                          <tr>
+                            <th className="px-2.5 py-2 w-8">#</th>
+                            <th className="px-2.5 py-2">{t('ኮድ', 'Code')}</th>
+                            <th className="px-2.5 py-2">{t('የትምህርት ዓይነት', 'Course Title')}</th>
+                            <th className="px-2 py-2">{t('ፕሮግራም', 'Program')}</th>
+                            <th className="px-2 py-2 text-right">{t('ክሬዲት', 'Cr')}</th>
+                            <th className="px-2 py-2">{t('መምህር', 'Instructor')}</th>
+                            <th className="px-2.5 py-2">{t('ሁኔታ', 'Match')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {parsedCourseCandidates.map((c) => {
+                            const checked = !excludedCourseRows.includes(c.rowNumber);
+                            const crs = c.record;
+                            return (
+                              <tr key={c.rowNumber} className={checked ? 'hover:bg-slate-50' : 'opacity-50 bg-slate-50'}>
+                                <td className="px-2.5 py-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setExcludedCourseRows((prev) =>
+                                        prev.includes(c.rowNumber)
+                                          ? prev.filter((r) => r !== c.rowNumber)
+                                          : [...prev, c.rowNumber]
+                                      )
+                                    }
+                                  />
+                                </td>
+                                <td className="px-2.5 py-2 font-mono text-slate-600">{crs.courseCode || '-'}</td>
+                                <td className="px-2.5 py-2 font-bold text-slate-900">
+                                  {crs.title}
+                                  {crs.category && <div className="text-[10px] text-slate-500 font-normal">{crs.category}</div>}
+                                </td>
+                                <td className="px-2 py-2 font-semibold">
+                                  {crs.program === 'both'
+                                    ? t('ሁለቱም', 'Both')
+                                    : getProgramShort(crs.program, lang)}
+                                </td>
+                                <td className="px-2 py-2 text-right tabular-nums font-bold">{crs.creditHours || '-'}</td>
+                                <td className="px-2 py-2 text-slate-700">{crs.instructorName || '-'}</td>
+                                <td className="px-2.5 py-2 font-bold text-[10px] text-indigo-800">
+                                  {c.matchedExistingId ? t('ቀድሞ አለ', 'Existing') : t('አዲስ', 'New')}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+              <div className="text-slate-600 font-semibold">
+                {selectedCourseCandidates.length > 0
+                  ? t(
+                      `${selectedCourseCandidates.length} የትምህርት ዓይነቶች ለመቀበል ተዘጋጅተዋል።`,
+                      `${selectedCourseCandidates.length} courses ready.`
+                    )
+                  : t('JSON ይለጥፉ ወይም ፋይል ይምረጡ።', 'Paste JSON or select a file.')}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCourseImportOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold cursor-pointer"
+                >
+                  {t('ተው', 'Cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedCourseCandidates.length === 0 || courseImportLoading}
+                  onClick={handleConfirmCourseImport}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{t(`ትምህርቶቹን ተቀበል (${selectedCourseCandidates.length})`, `Accept (${selectedCourseCandidates.length})`)}</span>
                 </button>
               </div>
             </div>

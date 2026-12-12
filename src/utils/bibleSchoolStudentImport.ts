@@ -209,7 +209,7 @@ export const readStudentSpreadsheetFile = async (
   };
 };
 
-const normHeader = (h: string) =>
+export const normHeader = (h: string) =>
   String(h || '')
     .trim()
     .toLowerCase()
@@ -419,7 +419,7 @@ export const detectBibleSchoolStudentColumns = (rows: string[][]): StudentColumn
   return mapping;
 };
 
-const normalizeGender = (raw: string): 'ወ' | 'ሴ' => {
+export const normalizeGender = (raw: string): 'ወ' | 'ሴ' => {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return 'ወ';
   if (s === 'ሴ' || s.startsWith('ሴ') || s === 'f' || s === 'female' || s.includes('fem')) {
@@ -428,7 +428,7 @@ const normalizeGender = (raw: string): 'ወ' | 'ሴ' => {
   return 'ወ';
 };
 
-const normalizeProgram = (
+export const normalizeProgram = (
   raw: string,
   sheetName: string,
   fallback: BibleSchoolProgram
@@ -452,7 +452,7 @@ const normalizeProgram = (
   return fallback;
 };
 
-const normalizeSemester = (raw: string, fallback: BibleSchoolSemesterKey): BibleSchoolSemesterKey => {
+export const normalizeSemester = (raw: string, fallback: BibleSchoolSemesterKey): BibleSchoolSemesterKey => {
   const s = normalizeAmharicSearchText(raw).toLowerCase();
   if (!s) return fallback;
   if (s.includes('ክረምት') || s.includes('ልዩ') || s.includes('summer') || s.includes('special')) {
@@ -467,7 +467,7 @@ const normalizeSemester = (raw: string, fallback: BibleSchoolSemesterKey): Bible
   return fallback;
 };
 
-const normalizeYearLevel = (raw: string, fallback: string): string => {
+export const normalizeYearLevel = (raw: string, fallback: string): string => {
   const s = String(raw || '').trim();
   if (!s) return fallback;
   const low = s.toLowerCase();
@@ -479,7 +479,7 @@ const normalizeYearLevel = (raw: string, fallback: string): string => {
   return s;
 };
 
-const normalizeStudyMode = (raw: string, fallback: string): string => {
+export const normalizeStudyMode = (raw: string, fallback: string): string => {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return fallback;
   if (s.includes('ማታ') || s.includes('evening') || s.includes('night')) return 'ማታ (Evening)';
@@ -488,7 +488,7 @@ const normalizeStudyMode = (raw: string, fallback: string): string => {
   return raw.trim();
 };
 
-const normalizeScholarship = (raw: string, fallback: string): string => {
+export const normalizeScholarship = (raw: string, fallback: string): string => {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return fallback;
   if (s.includes('ሙሉ') || s.includes('full') || s === 'scholarship' || s === 'free' || s === 'ነጻ') {
@@ -503,7 +503,7 @@ const normalizeScholarship = (raw: string, fallback: string): string => {
   return raw.trim();
 };
 
-const normalizeStudentStatus = (raw: string, fallback: string): string => {
+export const normalizeStudentStatus = (raw: string, fallback: string): string => {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return fallback;
   if (s.includes('ተመረቀ') || s.includes('grad')) return 'የተመረቀ';
@@ -513,7 +513,7 @@ const normalizeStudentStatus = (raw: string, fallback: string): string => {
   return raw.trim();
 };
 
-const parseCleanMoney = (raw: string): number | undefined => {
+export const parseCleanMoney = (raw: string): number | undefined => {
   const cleaned = String(raw || '')
     .replace(/,/g, '')
     .replace(/[^\d.-]/g, '')
@@ -524,7 +524,7 @@ const parseCleanMoney = (raw: string): number | undefined => {
   return Math.round(n);
 };
 
-const resolveChapelFromInput = (raw: string, chapelList: string[], fallback: string): string => {
+export const resolveChapelFromInput = (raw: string, chapelList: string[], fallback: string): string => {
   const cleaned = String(raw || '').trim();
   if (!cleaned || cleaned === '-') return fallback;
   const norm = normalizeAmharicSearchText(cleaned);
@@ -712,7 +712,7 @@ export const parseBibleSchoolStudentRows = (params: {
   return results;
 };
 
-const escapeCsvField = (val: unknown): string => {
+export const escapeCsvField = (val: unknown): string => {
   const str = String(val ?? '');
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
@@ -720,7 +720,7 @@ const escapeCsvField = (val: unknown): string => {
   return str;
 };
 
-const triggerBlobDownload = (blob: Blob, filename: string) => {
+export const triggerBlobDownload = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
