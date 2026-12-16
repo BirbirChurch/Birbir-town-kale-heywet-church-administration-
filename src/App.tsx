@@ -23,7 +23,8 @@ import {
   Database,
   Bell,
   ArrowUpRight,
-  CheckCheck
+  CheckCheck,
+  PenTool
 } from 'lucide-react';
 import {
   Role,
@@ -46,12 +47,17 @@ import {
   BrowserDeviceType,
   PageSettingsConfig,
   OfficialChurchLetterRecord,
+  OfficialSignatureRoleKey,
+  PageCorrespondenceLetterRecord,
+  PageOfficialSignatureRecord,
   ChurchAnnouncement,
   NotificationSubscriber,
   TelegramBotConfig,
-  ChurchGovernanceState
+  ChurchGovernanceState,
+  SignatureActorControl
 } from './types';
 import type { AutoApplyDispatchMode } from './components/PlanDispatchPanel';
+import { resolveCurrentSignatureActor } from './utils/signaturePermissions';
 import { syncMissionariesToHR } from './utils/missionaryHrSync';
 import { CLASS_LIST, DEFAULT_ANNUAL_PLAN, DEFAULT_CHAPELS, DEFAULT_CHAPEL_PINS } from './constants/initialData';
 import {
@@ -59,11 +65,21 @@ import {
   DEFAULT_ORG_UNIT_PINS,
   createEmptyDepartmentWorkspaceData,
   getOrgUnitById,
-  getOrgUnitTheme
+  getOrgUnitTheme,
+  isUnderSpiritualCouncil
 } from './constants/churchStructure';
-import { subscribeToAppData, syncAppDataToAppwrite, saveToLocalStorage, countStudentsInData, exportBackupJSON, importBackupJSON } from './services/appwrite';
+import {
+  subscribeToAppData,
+  syncAppDataToAppwrite,
+  saveToLocalStorage,
+  markLocalDataDirty,
+  countStudentsInData,
+  exportBackupJSON,
+  importBackupJSON
+} from './services/appwrite';
 import { generateUniqueId } from './utils/idGenerator';
 import { syncAllSectorsToChurchDatabase } from './utils/unifiedMemberSync';
+import { applyDuplicateResolutionsToAppData } from './utils/churchMemberDeduplicator';
 import { normalizeAmharicSearchText, mapToOfficialChapel } from './utils/amharicSearchAndChapel';
 import {
   assignSequentialCodesAndSortMembers,
@@ -150,6 +166,11 @@ const SectorGuidelinesFolderPanel = lazyWithRetry(() =>
 const FamilyDirectoryAndEditorPanel = lazyWithRetry(() =>
   import('./components/FamilyDirectoryAndEditorPanel').then((m) => ({
     default: m.FamilyDirectoryAndEditorPanel
+  }))
+);
+const PageCorrespondenceAndSignaturesSection = lazyWithRetry(() =>
+  import('./components/PageCorrespondenceAndSignaturesSection').then((m) => ({
+    default: m.PageCorrespondenceAndSignaturesSection
   }))
 );
 
@@ -304,6 +325,7 @@ return () => {
             : rawUpdated;
 
         latestDataRef.current = updated;
+        markLocalDataDirty();
 
         if (localSaveTimeoutRef.current) {
           clearTimeout(localSaveTimeoutRef.current);
@@ -329,7 +351,7 @@ return () => {
             if (latestDataRef.current) {
               saveToLocalStorage(latestDataRef.current, { skipSanitize: true });
             }
-          }, 400);
+          }, 100);
 
           syncTimeoutRef.current = setTimeout(() => {
             syncTimeoutRef.current = null;
@@ -881,6 +903,81 @@ return () => {
     [updateAppData]
   );
 
+  const handleSavePageCorrespondence = useCallback(
+    (pageKey: string, nextRecords: PageCorrespondenceLetterRecord[]) => {
+      updateAppData(
+        (prev) => ({
+          ...prev,
+          pageCorrespondenceLogs: {
+            ...(prev.pageCorrespondenceLogs || {}),
+            [pageKey]: nextRecords
+          }
+        }),
+        { immediate: true }
+      );
+    },
+    [updateAppData]
+  );
+
+  const handleSavePageSignature = useCallback(
+    (
+      pageKey: string,
+      roleKey: OfficialSignatureRoleKey,
+      record: PageOfficialSignatureRecord
+    ) => {
+      updateAppData(
+        (prev) => ({
+          ...prev,
+          pageSignatures: {
+            ...(prev.pageSignatures || {}),
+            [pageKey]: {
+              ...(prev.pageSignatures?.[pageKey] || {}),
+              [roleKey]: record
+            }
+          }
+        }),
+        { immediate: true }
+      );
+    },
+    [updateAppData]
+  );
+
+  const handleClearPageSignature = useCallback(
+    (pageKey: string, roleKey: OfficialSignatureRoleKey) => {
+      updateAppData(
+        (prev) => {
+          const existingPage = { ...(prev.pageSignatures?.[pageKey] || {}) };
+          delete existingPage[roleKey];
+          return {
+            ...prev,
+            pageSignatures: {
+              ...(prev.pageSignatures || {}),
+              [pageKey]: existingPage
+            }
+          };
+        },
+        { immediate: true }
+      );
+    },
+    [updateAppData]
+  );
+
+  const handleSaveSignatureActorControl = useCallback(
+    (scopeKey: string, nextControl: SignatureActorControl) => {
+      updateAppData(
+        (prev) => ({
+          ...prev,
+          signatureActorControls: {
+            ...(prev.signatureActorControls || {}),
+            [scopeKey]: nextControl
+          }
+        }),
+        { immediate: true }
+      );
+    },
+    [updateAppData]
+  );
+
   const handleUpdateChapelPlans = useCallback(
     (chapelName: string, plans: AnnualPlanItem[]) => {
       handleUpdateDepartmentData('chapels_dept', (prev) => ({
@@ -898,11 +995,20 @@ return () => {
   const handleCreateSubmission = useCallback(
     (payload: Omit<MinistrySubmission, 'id' | 'status' | 'submittedAt'>) => {
       const now = new Date().toISOString();
-      const goesDirectToAssembly = payload.targetAuthority === 'general_assembly';
+      const mustRouteViaSpiritual =
+        isUnderSpiritualCouncil(payload.senderUnitId) || Boolean(payload.senderChapel);
+      const effectiveTargetAuthority = mustRouteViaSpiritual
+        ? 'spiritual_council'
+        : payload.targetAuthority;
+      const goesDirectToAssembly =
+        !mustRouteViaSpiritual && effectiveTargetAuthority === 'general_assembly';
       const goesDirectToElders =
-        payload.targetAuthority === 'elders_council' || payload.targetAuthority === 'vice_chair';
+        !mustRouteViaSpiritual &&
+        (effectiveTargetAuthority === 'elders_council' ||
+          effectiveTargetAuthority === 'vice_chair');
       const newSubmission: MinistrySubmission = {
         ...payload,
+        targetAuthority: effectiveTargetAuthority,
         id: generateUniqueId(),
         status: goesDirectToAssembly
           ? 'endorsed_for_assembly'
@@ -940,13 +1046,20 @@ return () => {
           ...prev,
           submissions: (prev.submissions || []).map((s) => {
             if (s.id !== id) return s;
-            const targetAuth = updates.targetAuthority || s.targetAuthority;
-            const goesDirectToAssembly = targetAuth === 'general_assembly';
+            const mustRouteViaSpiritual =
+              isUnderSpiritualCouncil(s.senderUnitId) || Boolean(s.senderChapel);
+            const targetAuth = mustRouteViaSpiritual
+              ? 'spiritual_council'
+              : updates.targetAuthority || s.targetAuthority;
+            const goesDirectToAssembly =
+              !mustRouteViaSpiritual && targetAuth === 'general_assembly';
             const goesDirectToElders =
-              targetAuth === 'elders_council' || targetAuth === 'vice_chair';
+              !mustRouteViaSpiritual &&
+              (targetAuth === 'elders_council' || targetAuth === 'vice_chair');
             return {
               ...s,
               ...updates,
+              targetAuthority: targetAuth,
               status: goesDirectToAssembly
                 ? 'endorsed_for_assembly'
                 : goesDirectToElders
@@ -958,6 +1071,11 @@ return () => {
                     forwardedToEldersAt: s.forwardedToEldersAt || now,
                     endorsedForAssembly: true,
                     endorsedForAssemblyAt: now
+                  }
+                : goesDirectToElders
+                ? {
+                    forwardedToElders: true,
+                    forwardedToEldersAt: s.forwardedToEldersAt || now
                   }
                 : {}),
               updatedAt: now
@@ -2134,7 +2252,7 @@ return () => {
   // General Church Members handlers (strictly locked to 10 official chapels, auto-coded & chapel-ordered)
   const handleBatchAddChurchMembers = (
     members: ChurchMember[],
-    mode: 'append' | 'replace' = 'append',
+    mode: 'append' | 'replace' | 'refresh_merge' = 'append',
     baselineYear?: number
   ) => {
     if (!members.length) return;
@@ -2169,6 +2287,101 @@ return () => {
             churchMembers: assignSequentialCodesAndSortMembers(sanitizedMembers)
           };
         }
+
+        if (mode === 'refresh_merge') {
+          const existingList = [...(prev.churchMembers || [])];
+          const indexByCode = new Map<string, number>();
+          const indexByNameChapel = new Map<string, number>();
+
+          existingList.forEach((em, idx) => {
+            const chapelKey = mapToOfficialChapel(em.chapel || '');
+            if (targetChapel && chapelKey !== targetChapel) return;
+            const normCode = em.memberCode ? normalizeCodeForLookup(em.memberCode) : '';
+            if (normCode && !indexByCode.has(normCode)) {
+              indexByCode.set(normCode, idx);
+            }
+            const nameKey = `${normalizeAmharicSearchText(em.name)}|${chapelKey}`;
+            if (em.name && !indexByNameChapel.has(nameKey)) {
+              indexByNameChapel.set(nameKey, idx);
+            }
+          });
+
+          sanitizedMembers.forEach((inc) => {
+            const incChapel = mapToOfficialChapel(inc.chapel || '');
+            const incCodeNorm = inc.memberCode ? normalizeCodeForLookup(inc.memberCode) : '';
+            const incNameKey = `${normalizeAmharicSearchText(inc.name)}|${incChapel}`;
+
+            let matchIdx = incCodeNorm ? indexByCode.get(incCodeNorm) : undefined;
+            if (matchIdx === undefined) {
+              matchIdx = indexByNameChapel.get(incNameKey);
+            }
+
+            if (matchIdx !== undefined) {
+              const cur = existingList[matchIdx];
+              const mergedServiceRoles =
+                inc.serviceRoles && inc.serviceRoles.length > 0
+                  ? Array.from(new Set([...(cur.serviceRoles || []), ...inc.serviceRoles]))
+                  : cur.serviceRoles;
+              const mergedCourses =
+                inc.spiritualCourses && inc.spiritualCourses.length > 0
+                  ? Array.from(new Set([...(cur.spiritualCourses || []), ...inc.spiritualCourses]))
+                  : cur.spiritualCourses;
+
+              existingList[matchIdx] = {
+                ...cur,
+                memberCode: cur.memberCode || inc.memberCode,
+                familyCode: inc.familyCode || cur.familyCode,
+                name: inc.name || cur.name,
+                gender: inc.gender || cur.gender,
+                age:
+                  inc.age !== undefined && inc.age !== null && String(inc.age).trim() !== ''
+                    ? inc.age
+                    : cur.age,
+                educationLevel: inc.educationLevel || cur.educationLevel,
+                occupation: inc.occupation || cur.occupation,
+                isBaptized: inc.isBaptized !== undefined ? inc.isBaptized : cur.isBaptized,
+                takesLordsSupper:
+                  inc.takesLordsSupper !== undefined ? inc.takesLordsSupper : cur.takesLordsSupper,
+                paysTithe: inc.paysTithe !== undefined ? inc.paysTithe : cur.paysTithe,
+                chapel: incChapel,
+                parentName: inc.parentName || cur.parentName,
+                phone: inc.phone || cur.phone,
+                residence: inc.residence || cur.residence,
+                relationToHead: inc.relationToHead || cur.relationToHead,
+                maritalStatus: inc.maritalStatus || cur.maritalStatus,
+                womenCategory: inc.womenCategory || cur.womenCategory,
+                serviceRoles: mergedServiceRoles,
+                evangelismStatus: inc.evangelismStatus || cur.evangelismStatus,
+                spiritualCourses: mergedCourses,
+                sheetName: inc.sheetName || cur.sheetName
+              };
+            } else {
+              const nextIdx = existingList.length;
+              existingList.push({
+                ...inc,
+                id: inc.id && inc.id > 0 ? inc.id : generateUniqueId(),
+                chapel: incChapel
+              });
+              if (incCodeNorm && !indexByCode.has(incCodeNorm)) {
+                indexByCode.set(incCodeNorm, nextIdx);
+              }
+              if (inc.name && !indexByNameChapel.has(incNameKey)) {
+                indexByNameChapel.set(incNameKey, nextIdx);
+              }
+            }
+          });
+
+          return {
+            ...prev,
+            chapels: DEFAULT_CHAPELS,
+            ageReferenceYear:
+              !targetChapel && baselineYear !== undefined
+                ? baselineYear
+                : prev.ageReferenceYear ?? 2017,
+            churchMembers: assignSequentialCodesAndSortMembers(existingList)
+          };
+        }
+
         return {
           ...prev,
           chapels: DEFAULT_CHAPELS,
@@ -2417,15 +2630,31 @@ return () => {
     );
   };
 
+  const handleResolveDuplicateChurchMembers = (
+    updatedPrimaries: ChurchMember[],
+    mergePairs: Array<{ fromId: number; intoId: number }>
+  ) => {
+    updateAppData(
+      (prev) => applyDuplicateResolutionsToAppData(prev, updatedPrimaries, mergePairs, loggedInChapel),
+      { immediate: true }
+    );
+  };
+
   const handleBatchUpdateFamilyMembers = (
     memberUpdates: ChurchMember[],
     childUpdates: ChurchChild[] = []
   ) => {
-    if (loggedInChapel) return;
+    const scopedChapel = loggedInChapel ? mapToOfficialChapel(loggedInChapel) : null;
     const memberMap = new Map<number, ChurchMember>();
-    memberUpdates.forEach((m) => memberMap.set(m.id, m));
+    memberUpdates.forEach((m) => {
+      if (scopedChapel && mapToOfficialChapel(m.chapel || '') !== scopedChapel) return;
+      memberMap.set(m.id, m);
+    });
     const childMap = new Map<number, ChurchChild>();
-    childUpdates.forEach((c) => childMap.set(c.id, c));
+    childUpdates.forEach((c) => {
+      if (scopedChapel && mapToOfficialChapel(c.chapel || '') !== scopedChapel) return;
+      childMap.set(c.id, c);
+    });
 
     updateAppData(
       (prev) => {
@@ -2852,6 +3081,156 @@ return () => {
     [appData?.churchMembers, currentYear]
   );
 
+  const activePageMeta = useMemo(() => {
+    if (currentUserRole === 'admin' && activeAdminView === 'adminOverview') {
+      return {
+        key: 'admin:overview',
+        labelAm: 'ዋና አዲሚን — አጠቃላይ መቆጣጠሪያ ገጽ',
+        labelEn: 'Super Admin — Overview'
+      };
+    }
+    if (currentUserRole === 'admin' && activeAdminView === 'familyDirectoryTab') {
+      return {
+        key: 'admin:familyDirectory',
+        labelAm: 'የቤተሰብ መለያ እና ማስተካከያ ገጽ',
+        labelEn: 'Family Directory & Editor'
+      };
+    }
+    if (
+      (currentUserRole === 'admin' ||
+        loggedInUnit === 'general_assembly' ||
+        loggedInUnit === 'elders_council') &&
+      activeAdminView === 'sectorGuidelinesFolderTab'
+    ) {
+      return {
+        key: 'admin:sectorGuidelines',
+        labelAm: 'የዘርፎች እና ክፍሎች መመሪያ ፎልደር ገጽ',
+        labelEn: 'Sector Guidelines Folder'
+      };
+    }
+    if (currentUserRole === 'admin' && activeAdminView === 'communityHubTab') {
+      return {
+        key: 'admin:communityHub',
+        labelAm: 'የኢሜይል እና ቴሌግራም ማዕከል ገጽ',
+        labelEn: 'Email & Telegram Hub'
+      };
+    }
+    if (currentUserRole === 'admin' && activeAdminView === 'securityMonitorTab') {
+      return {
+        key: 'admin:securityMonitor',
+        labelAm: 'የደህንነት እና የመግቢያ መቆጣጠሪያ ገጽ',
+        labelEn: 'Security Monitor'
+      };
+    }
+    if (currentUserRole === 'admin' && activeAdminView === 'planDispatchTab') {
+      return {
+        key: 'admin:planDispatch',
+        labelAm: 'የዕቅድ ማሰራጫ ገጽ',
+        labelEn: 'Plan Dispatcher'
+      };
+    }
+    if (currentUserRole === 'admin' && activeAdminView === 'pinManageTab') {
+      return {
+        key: 'admin:pinManage',
+        labelAm: 'የፒን (PIN) ማስተካከያ ገጽ',
+        labelEn: 'PIN Management'
+      };
+    }
+    if (
+      (currentUserRole === 'admin' ||
+        loggedInUnit === 'general_assembly' ||
+        loggedInUnit === 'elders_council') &&
+      activeAdminView === 'churchOverviewStatsTab'
+    ) {
+      return {
+        key: 'admin:churchStats',
+        labelAm: 'የቤተክርስቲያን ጠቅላላ ስታቲስቲክስ ገጽ',
+        labelEn: 'Church Overview Statistics'
+      };
+    }
+    if (activeOrgUnit === 'children_ministry' || currentUserRole === 'teacher') {
+      return {
+        key: 'unit:children_ministry',
+        labelAm: 'የልጆች አገልግሎት እና ሰንበት ት/ቤት ገጽ',
+        labelEn: 'Children Ministry Portal'
+      };
+    }
+    if (activeOrgUnit === 'chapels_dept' || loggedInChapel) {
+      if (loggedInChapel) {
+        return {
+          key: `chapel:${loggedInChapel}`,
+          labelAm: `${chapelLabel(loggedInChapel)} — የቻፕል ገጽ`,
+          labelEn: `${chapelLabel(loggedInChapel)} Portal`
+        };
+      }
+      return {
+        key: 'unit:chapels_dept',
+        labelAm: 'የቻፕሎች ማዕከል ገጽ',
+        labelEn: 'Chapels Hub'
+      };
+    }
+    if (activeOrgUnit === 'youth_ministry' && !loggedInChapel) {
+      return {
+        key: 'unit:youth_ministry',
+        labelAm: 'የወጣቶች አገልግሎት ገጽ',
+        labelEn: 'Youth Ministry Portal'
+      };
+    }
+    const unitDef = getOrgUnitById(activeOrgUnit);
+    return {
+      key: `unit:${activeOrgUnit}`,
+      labelAm: unitName(activeOrgUnit, unitDef?.name || activeOrgUnit),
+      labelEn: unitName(activeOrgUnit, unitDef?.name || activeOrgUnit)
+    };
+  }, [
+    activeAdminView,
+    activeOrgUnit,
+    chapelLabel,
+    currentUserRole,
+    loggedInChapel,
+    loggedInUnit,
+    unitName
+  ]);
+
+  const pageLabelsMap = useMemo(() => {
+    const map: Record<string, string> = {
+      'admin:overview': 'ዋና አዲሚን — አጠቃላይ ገጽ',
+      'admin:familyDirectory': 'የቤተሰብ መለያ እና ማስተካከያ',
+      'admin:sectorGuidelines': 'የዘርፎች መመሪያ ፎልደር',
+      'admin:communityHub': 'የኢሜይል እና ቴሌግራም ማዕከል',
+      'admin:securityMonitor': 'የደህንነት መቆጣጠሪያ',
+      'admin:planDispatch': 'የዕቅድ ማሰራጫ',
+      'admin:pinManage': 'የፒን (PIN) ማስተካከያ',
+      'admin:churchStats': 'የቤተክርስቲያን ጠቅላላ ስታቲስቲክስ'
+    };
+    CHURCH_ORG_UNITS.forEach((u) => {
+      map[`unit:${u.id}`] = unitName(u.id, u.name);
+    });
+    (appData?.chapels || DEFAULT_CHAPELS).forEach((ch) => {
+      map[`chapel:${ch}`] = `${chapelLabel(ch)} (ቻፕል)`;
+    });
+    return map;
+  }, [appData?.chapels, chapelLabel, unitName]);
+
+  const currentSignatureActor = useMemo(() => {
+    const unitDef = loggedInUnit ? getOrgUnitById(loggedInUnit) : undefined;
+    return resolveCurrentSignatureActor({
+      currentUserRole,
+      loggedInUnit,
+      loggedInChapel,
+      loggedInTeacherId: loggedInTeacher?.id || null,
+      loggedInTeacherName: loggedInTeacher?.name || null,
+      unitLabelAm: loggedInUnit ? unitName(loggedInUnit, unitDef?.name || loggedInUnit) : undefined
+    });
+  }, [
+    currentUserRole,
+    loggedInChapel,
+    loggedInTeacher?.id,
+    loggedInTeacher?.name,
+    loggedInUnit,
+    unitName
+  ]);
+
   if (!appData) {
 
 return (
@@ -2994,6 +3373,23 @@ return (
                       English
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('page-letters-and-signatures')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-2.5 py-1 rounded-lg text-[11px] transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    title={t(
+                      'ወደዚህ ገጽ የደብዳቤ ወጪ/ገቢ መዝገብ እና የ7ቱ አመራሮች ፊርማ ቦታ ይዝለሉ',
+                      'Jump to this page Letters Registry & 7 Leadership Signatures'
+                    )}
+                  >
+                    <PenTool className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('ደብዳቤ & ፊርማ', 'Letters & Sign')}</span>
+                  </button>
 
                   <button
                     type="button"
@@ -3457,12 +3853,29 @@ return (
                             activeOrgUnit === u.id;
                           const uTheme = getOrgUnitTheme(u.id);
                           const label = unitName(u.id, u.name);
+                          const routeNote = isUnderSpiritualCouncil(u.id)
+                            ? t(
+                                'በመንፈሳዊ ዘርፍ ስር ያለ ክፍል (ደብዳቤዎችንና ሪፖርቶችን በመንፈሳዊ ዘርፍ በኩል ያቀርባል)',
+                                'Subordinate unit under Spiritual Council (routes letters & reports through Spiritual Council)'
+                              )
+                            : u.id === 'spiritual_council'
+                            ? t(
+                                'የመንፈሳዊ ዘርፍ ጉባኤ (ከስሩ ያሉትን ደብዳቤዎች ተቀብሎ ወደ ስራ አስፈጻሚ ያስተላልፋል)',
+                                'Spiritual Council (receives subordinate letters and escalates to Executive Committee)'
+                              )
+                            : u.id === 'elders_council'
+                            ? t(
+                                'የሽማግሌዎች / ስራ አስፈጻሚ ጉባኤ (ከመንፈሳዊ ዘርፍ የሚተላለፉ ጉዳዮችን ይቀበላል)',
+                                'Elders / Executive Committee (reviews items escalated from Spiritual Council)'
+                              )
+                            : u.shortDesc || label;
                           return (
                             <button
                               key={`nav_unit_${u.id}`}
                               type="button"
                               onClick={() => handleSelectUnit(u.id)}
                               title={label}
+                              data-hover-info={routeNote}
                               style={{ paddingLeft: `${10 + indentLevel * 10}px` }}
                               className={`w-full text-left pr-2.5 py-1.5 rounded-xl text-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
                                 isActive
@@ -3606,6 +4019,9 @@ return (
                       if (familyKey) setAdminPreselectedFamilyKey(familyKey);
                       setActiveAdminView('familyDirectoryTab');
                     }}
+                    onUpdateMember={handleUpdateChurchMember}
+                    onDeleteMember={handleDeleteChurchMember}
+                    onResolveDuplicateMembers={handleResolveDuplicateChurchMembers}
                     pageSettings={appData.pageSettings?.adminOverview}
                     onUpdatePageSettings={(next) => handleUpdatePageSettings('adminOverview', next)}
                   />
@@ -3630,6 +4046,7 @@ return (
                     onDeleteChild={handleDeleteChurchChild}
                     onBatchUpdateFamilyMembers={handleBatchUpdateFamilyMembers}
                     onDeleteFamilyGroup={handleDeleteFamilyGroup}
+                    onResolveDuplicateMembers={handleResolveDuplicateChurchMembers}
                     onBackToOverview={() => setActiveAdminView('adminOverview')}
                   />
                 ) : (currentUserRole === 'admin' ||
@@ -3859,6 +4276,7 @@ return (
                     onAddMember={handleAddChurchMember}
                     onUpdateMember={handleUpdateChurchMember}
                     onDeleteMember={handleDeleteChurchMember}
+                    onResolveDuplicateMembers={handleResolveDuplicateChurchMembers}
                     onClearChurchMembers={handleClearChurchMembers}
                     onAddChild={handleAddChurchChild}
                     onUpdateChild={handleUpdateChurchChild}
@@ -3937,9 +4355,11 @@ return (
                     onUpdateChild={handleUpdateChurchChild}
                     onDeleteChild={handleDeleteChurchChild}
                     onDeleteMember={handleDeleteChurchMember}
+                    onResolveDuplicateMembers={handleResolveDuplicateChurchMembers}
                     onBatchUpdateFamilyMembers={handleBatchUpdateFamilyMembers}
                     onDeleteFamilyGroup={handleDeleteFamilyGroup}
                     onClearChurchMembers={handleClearChurchMembers}
+                    onClearChurchChildren={handleClearChurchChildren}
                     onExtractChildrenToChildrenTab={handleBatchAddChurchChildren}
                     onBulkIncrementAges={currentUserRole === 'admin' ? handleBulkIncrementAges : undefined}
                     nameScriptMode={nameScriptMode}
@@ -3981,6 +4401,23 @@ return (
                     navigationTrigger={portalNavTrigger}
                   />
                 )}
+                <PageCorrespondenceAndSignaturesSection
+                  pageScopeKey={activePageMeta.key}
+                  pageLabelAm={activePageMeta.labelAm}
+                  pageLabelEn={activePageMeta.labelEn}
+                  currentYear={currentYear}
+                  appData={appData}
+                  currentActor={currentSignatureActor}
+                  defaultHandledBy={
+                    loggedInTeacher?.name ||
+                    (loggedInChapel ? `${chapelLabel(loggedInChapel)} መሪ` : '')
+                  }
+                  pageLabelsMap={pageLabelsMap}
+                  onSavePageCorrespondence={handleSavePageCorrespondence}
+                  onSavePageSignature={handleSavePageSignature}
+                  onClearPageSignature={handleClearPageSignature}
+                  onSaveActorControl={handleSaveSignatureActorControl}
+                />
                 </Suspense>
                 </LazyErrorBoundary>
               </main>

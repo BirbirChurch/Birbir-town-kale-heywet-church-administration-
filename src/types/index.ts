@@ -147,6 +147,7 @@ export interface ChurchChild {
   gender: 'ወ' | 'ሴ' | string; // ጾታ
   age: number | string; // ዕድሜ
   educationLevel?: string; // የትምህርት ደረጃ (e.g., ኬጂ፣ 1ኛ ክፍል፣ 2ኛ ክፍል፣ ወዘተ)
+  sundaySchoolClass?: string; // በሰንበት ትምህርት ቤት የሚማረው ክፍል / መጽሐፍ
   occupation?: string; // የስራ ዓይነት (e.g., ተማሪ፣ የቤት ውስጥ፣ ወዘተ)
   chapel?: string; // ቻፕል / አጥቢያ ማዕከል
   parentName?: string; // የወላጅ/አሳዳጊ ስም
@@ -217,6 +218,7 @@ export interface ChurchMember {
   serviceRoles?: string[]; // በቤተክርስቲያኒቱ አገልግሎቶች ላይ የተሰማራበት ድርሻ (መሪ፣ መዘምራን፣ የመዝሙር መሪ፣ ዲያቆን...)
   evangelismStatus?: EvangelismMemberStatus; // የወንጌል አገልግሎት አባልነትና የክፍያ ሁኔታ
   spiritualCourses?: string[]; // በቤተክርስቲያኒቱ እየተማረ ያለው መንፈሳዊ ትምህርት (መቅህማ፣ BTCP፣ መጽሐፍ ቅዱስ ት/ቤት...)
+  sundaySchoolClass?: string; // በሰንበት ትምህርት ቤት የሚማረው ክፍል / መጽሐፍ
   linkedSectorIds?: string[]; // ከሁሉም ዘርፎች የተገናኙ የዘርፍ መለያዎች
   linkedSectorRecords?: ChurchMemberSectorLinkRecord[]; // በሁሉም ዘርፎች/ቦታዎች የሰራቸውና የተማራቸው ዝርዝር መረጃዎች
   sheetName?: string; // የኤክሴል ሺት ስም
@@ -790,6 +792,12 @@ export interface BibleSchoolStudentRecord {
   receiptNumber?: string;
   paymentDate?: string;
   scholarshipStatus?: string;
+  eligibilityCategory?:
+    | 'ACTIVE_PAYING'
+    | 'SCHOOL_SPONSORED'
+    | 'FREE_SCHOLARSHIP'
+    | 'DROPOUT'
+    | 'WITHDRAWAL';
   status: string;
   enrolledDate?: string;
   notes?: string;
@@ -872,6 +880,63 @@ export interface BibleSchoolTeacherCoursePaymentRecord {
   financeSynced?: boolean;
   notes?: string;
   updatedAt?: string;
+}
+
+export type BibleSchoolStudentEligibilityCategory =
+  | 'ACTIVE_PAYING'
+  | 'SCHOOL_SPONSORED'
+  | 'FREE_SCHOLARSHIP'
+  | 'DROPOUT'
+  | 'WITHDRAWAL';
+
+export interface BibleSchoolUpperBeneficiaryConfig {
+  headOfficeId: string;
+  headOfficeNameAm: string;
+  zonalOfficeId: string;
+  zonalOfficeNameAm: string;
+}
+
+export interface BibleSchoolProgramPercentageRule {
+  headOfficePct: number;
+  zonalOfficePct: number;
+}
+
+export interface BibleSchoolSemesterUpperSplitRule {
+  id: number;
+  academicYear: string;
+  semester: BibleSchoolSemesterKey;
+  semesterNameAm?: string;
+  allowPercentageDecision: boolean;
+  diploma: BibleSchoolProgramPercentageRule;
+  degree: BibleSchoolProgramPercentageRule;
+  decisionRef?: string;
+  approvedBy?: string;
+  notes?: string;
+  updatedAt?: string;
+}
+
+export interface BibleSchoolUpperRemittanceRecord {
+  id: number;
+  academicYear: string;
+  semester: BibleSchoolSemesterKey;
+  beneficiary: 'head_office' | 'zonal_office';
+  amount: number;
+  remittedDate: string;
+  receiptOrRef?: string;
+  notes?: string;
+  financeSynced?: boolean;
+}
+
+export interface BibleSchoolUpperDistributionConfig {
+  calculationMode: 'dynamic_on_student_payment';
+  preserveHistoricalSemesters: boolean;
+  beneficiaries: BibleSchoolUpperBeneficiaryConfig;
+  defaultProgramRules: {
+    diploma: BibleSchoolProgramPercentageRule;
+    degree: BibleSchoolProgramPercentageRule;
+  };
+  semesterRules: BibleSchoolSemesterUpperSplitRule[];
+  remittances?: BibleSchoolUpperRemittanceRecord[];
 }
 
 export type SpiritualMovementCategory =
@@ -962,6 +1027,7 @@ export interface DepartmentWorkspaceData {
   bibleSchoolCourses?: BibleSchoolCourseRecord[];
   bibleSchoolTeacherRates?: BibleSchoolTeacherCourseRateConfig;
   bibleSchoolTeacherPayments?: BibleSchoolTeacherCoursePaymentRecord[];
+  bibleSchoolUpperDistribution?: BibleSchoolUpperDistributionConfig;
   childrenInternalBylaws?: string;
   childrenAcademicAwards?: ChildAcademicAwardRecord[];
   childrenCharterSeeded?: boolean;
@@ -1529,6 +1595,129 @@ export interface ChurchGovernanceState {
   fiscalClosings: AnnualFiscalClosingRecord[];
 }
 
+export type OfficialSignatureRoleKey =
+  | 'chairperson'
+  | 'deputy_chairperson'
+  | 'spiritual_coordinator'
+  | 'evangelism_coordinator'
+  | 'women_coordinator'
+  | 'youth_coordinator'
+  | 'children_coordinator';
+
+export interface SignatureRenewalHistoryEntry {
+  previousSignerName?: string;
+  previousSignedAt?: string;
+  previousTermEndDate?: string;
+  renewedAt: string;
+  renewedBy?: string;
+  note?: string;
+}
+
+export interface PageOfficialSignatureRecord {
+  roleKey: OfficialSignatureRoleKey;
+  signerName: string;
+  roleTitleOverride?: string;
+  signatureDataUrl?: string;
+  signedAt?: string;
+  note?: string;
+  isLocked?: boolean;
+  editAllowedByAdmin?: boolean;
+  permissionExpiresAt?: string;
+  termStartDate?: string;
+  termEndDate?: string;
+  renewalCount?: number;
+  lastRenewedAt?: string;
+  renewalHistory?: SignatureRenewalHistoryEntry[];
+  updatedAt?: string;
+}
+
+export interface PageLetterSignatureRecord {
+  id: number;
+  roleKey?: OfficialSignatureRoleKey;
+  signerScopeKey: string;
+  signerUnitOrRoleLabel: string;
+  signerName: string;
+  signatureDataUrl: string;
+  signedAt: string;
+  note?: string;
+  isLocked: boolean;
+  editAllowedByAdmin?: boolean;
+  permissionGrantedAt?: string;
+  permissionExpiresAt?: string;
+  editRequestedAt?: string;
+  editRequestNote?: string;
+  termStartDate?: string;
+  termEndDate?: string;
+  renewalCount?: number;
+  lastRenewedAt?: string;
+  renewalHistory?: SignatureRenewalHistoryEntry[];
+  updatedAt?: string;
+}
+
+export interface SignatureActorControl {
+  scopeKey: string;
+  actorLabel: string;
+  roleKey?: OfficialSignatureRoleKey;
+  holderName?: string;
+  termStartDate?: string;
+  termEndDate?: string;
+  termStatus: 'active' | 'expired' | 'renewed';
+  canEditExistingSignature: boolean;
+  editPermissionExpiresAt?: string;
+  editRequestedAt?: string;
+  editRequestNote?: string;
+  lastRenewedAt?: string;
+  renewalCount?: number;
+  renewalHistory?: SignatureRenewalHistoryEntry[];
+  updatedAt?: string;
+}
+
+export type LetterRecipientCategory =
+  | 'subordinate'
+  | 'upper_structure'
+  | 'government'
+  | 'organization'
+  | 'other';
+
+export interface PageCorrespondenceLetterRecord {
+  id: number;
+  pageScopeKey: string;
+  year: string;
+  direction: 'outgoing' | 'incoming';
+  letterOrigin?: 'internal' | 'external';
+  refNo: string;
+  date: string;
+  senderOrRecipient: string;
+  recipientCategory?: LetterRecipientCategory;
+  targetUnitId?: OrgUnitId | 'all';
+  subject: string;
+  letterBody?: string;
+  category?: string;
+  handledBy?: string;
+  deliveryChannel?: string;
+  status: 'open' | 'routed' | 'filed';
+  notes?: string;
+  attachmentName?: string;
+  attachmentStorageKey?: string;
+  scanMimeType?: string;
+  routedFromPageKey?: string;
+  routedFromUnitId?: OrgUnitId;
+  routedToUnitId?: OrgUnitId;
+  routingStage?:
+    | 'local'
+    | 'submitted_to_spiritual'
+    | 'spiritual_reviewed'
+    | 'forwarded_to_executive'
+    | 'executive_reviewed';
+  routedToSpiritualAt?: string;
+  forwardedToExecutiveBy?: string;
+  forwardedToExecutiveAt?: string;
+  executiveNote?: string;
+  letterSignatures?: PageLetterSignatureRecord[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AppData {
   years: string[];
   pins: {
@@ -1565,6 +1754,11 @@ export interface AppData {
   planDispatches?: PlanDispatchItem[];
   officialLetters?: OfficialChurchLetterRecord[];
   governance?: ChurchGovernanceState;
+  pageCorrespondenceLogs?: { [pageKey: string]: PageCorrespondenceLetterRecord[] };
+  pageSignatures?: {
+    [pageKey: string]: Partial<Record<OfficialSignatureRoleKey, PageOfficialSignatureRecord>>;
+  };
+  signatureActorControls?: { [scopeKey: string]: SignatureActorControl };
   ageReferenceYear?: number; // የአባላት ዕድሜ የተዘጋጀበት መነሻ ዓ/ም (ለምሳሌ 2017)
   failedLoginAttempts?: FailedLoginAttemptRecord[];
   blockedBrowsers?: BlockedBrowserRule[];

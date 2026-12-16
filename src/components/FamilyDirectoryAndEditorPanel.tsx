@@ -20,7 +20,8 @@ import {
   Printer,
   X,
   AlertTriangle,
-  Building2
+  Building2,
+  Split
 } from 'lucide-react';
 import {
   ChurchChild,
@@ -48,6 +49,13 @@ import {
 import { ExportPhotoButton } from './ExportPhotoButton';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
+import { HeadHouseholdConflictsModal } from './HeadHouseholdConflictsModal';
+import {
+  buildSplitMemberToOwnHouseholdPayload,
+  detectHeadInOtherHouseholdConflicts,
+  loadDismissedHeadConflictSignatures,
+  saveDismissedHeadConflictSignatures
+} from '../utils/headHouseholdConflictResolver';
 
 interface FamilyDirectoryAndEditorPanelProps {
   currentYear: string;
@@ -66,6 +74,10 @@ interface FamilyDirectoryAndEditorPanelProps {
   onDeleteChild?: (id: number) => void;
   onBatchUpdateFamilyMembers?: (memberUpdates: ChurchMember[], childUpdates?: ChurchChild[]) => void;
   onDeleteFamilyGroup?: (memberIds: number[], childIdsToDelete?: number[]) => void;
+  onResolveDuplicateMembers?: (
+    updatedPrimaries: ChurchMember[],
+    mergePairs: Array<{ fromId: number; intoId: number }>
+  ) => void;
   onBackToOverview?: () => void;
 }
 
@@ -129,6 +141,7 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
   onDeleteChild,
   onBatchUpdateFamilyMembers,
   onDeleteFamilyGroup,
+  onResolveDuplicateMembers,
   onBackToOverview
 }) => {
   const { t, chapelLabel } = useLanguage();
@@ -151,10 +164,29 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
   const [entryAmbiguousMatches, setEntryAmbiguousMatches] = useState<FamilyGroupRecord[]>([]);
   const [entryStatusMsg, setEntryStatusMsg] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
 
-  // Table Filters
+  // Table Filters & Head-Conflict Scanner
   const [searchQuery, setSearchQuery] = useState('');
   const [chapelFilter, setChapelFilter] = useState('all');
+  const [showConflictedFamiliesOnly, setShowConflictedFamiliesOnly] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [isHeadConflictsModalOpen, setIsHeadConflictsModalOpen] = useState(false);
+  const [dismissedHeadConflictSigs, setDismissedHeadConflictSigs] = useState<Set<string>>(() =>
+    loadDismissedHeadConflictSignatures()
+  );
+  const [splitMemberTarget, setSplitMemberTarget] = useState<ChurchMember | null>(null);
+  const [splitDepMembers, setSplitDepMembers] = useState<number[]>([]);
+  const [splitDepChildren, setSplitDepChildren] = useState<number[]>([]);
+
+  const headConflictReport = useMemo(
+    () =>
+      detectHeadInOtherHouseholdConflicts(
+        churchMembers,
+        churchChildren,
+        currentYearNum,
+        dismissedHeadConflictSigs
+      ),
+    [churchMembers, churchChildren, currentYearNum, dismissedHeadConflictSigs]
+  );
 
   // Sync external pre-selection (e.g. clicking a family on SuperAdminDashboard or Spiritual overview)
   useEffect(() => {
@@ -169,10 +201,11 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
     return allFamilies.find((f) => f.familyKey === selectedFamilyKey) || null;
   }, [allFamilies, selectedFamilyKey]);
 
-  const filteredFamilies = useMemo(
-    () => findFamiliesByQuery(allFamilies, searchQuery, chapelFilter),
-    [allFamilies, searchQuery, chapelFilter]
-  );
+  const filteredFamilies = useMemo(() => {
+    const base = findFamiliesByQuery(allFamilies, searchQuery, chapelFilter);
+    if (!showConflictedFamiliesOnly) return base;
+    return base.filter((f) => headConflictReport.conflictedFamilyKeys.has(f.familyKey));
+  }, [allFamilies, searchQuery, chapelFilter, showConflictedFamiliesOnly, headConflictReport.conflictedFamilyKeys]);
 
   const summaryStats = useMemo(() => {
     const activeChapels = new Set(allFamilies.map((f) => f.chapel)).size;
@@ -718,6 +751,42 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
     );
   };
 
+  const handleOpenSplitMemberModal = (member: ChurchMember) => {
+    setSplitMemberTarget(member);
+    setSplitDepMembers([]);
+    setSplitDepChildren([]);
+  };
+
+  const handleConfirmSplitMemberToOwnFamily = () => {
+    if (!canManageFamilies || !selectedFamily || !splitMemberTarget) return;
+    const payload = buildSplitMemberToOwnHouseholdPayload(
+      churchMembers,
+      splitMemberTarget,
+      selectedFamily,
+      splitDepMembers,
+      splitDepChildren
+    );
+
+    if (onBatchUpdateFamilyMembers) {
+      onBatchUpdateFamilyMembers(payload.memberUpdates, payload.childUpdates);
+    } else {
+      payload.memberUpdates.forEach((m) => onUpdateMember(m));
+      if (onUpdateChild) payload.childUpdates.forEach((c) => onUpdateChild(c));
+    }
+
+    const splitName = splitMemberTarget.name;
+    setSplitMemberTarget(null);
+    setSplitDepMembers([]);
+    setSplitDepChildren([]);
+    setSelectedFamilyKey(payload.newFamilyKey);
+    notifySuccess(
+      t(
+        `✓ "${splitName}" ከሌላው ቤት ወጥቶ በራሱ አዲስ ቤተሰብ (${payload.newBaseCode}) ዋና አባወራ ተደርጓል።`,
+        `✓ Split "${splitName}" into own standalone household (${payload.newBaseCode}).`
+      )
+    );
+  };
+
   const handleSaveFamilyRootModal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageFamilies || !selectedFamily) return;
@@ -970,6 +1039,27 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
           <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
             <button
               type="button"
+              onClick={() => setIsHeadConflictsModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition whitespace-nowrap shadow-xs border ${
+                headConflictReport.totalCount > 0
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400'
+                  : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+              }`}
+              title={t(
+                'በራሱ አባወራ ሆኖ በሌላ አባወራ ቤት ውስጥ የተመዘገበ ሰው ካለ ለይቶ ያስተካክላል',
+                'Scan & fix Heads of Household recorded inside another Head’s household'
+              )}
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span className="tabular-nums">
+                {t(
+                  `በሌላ ቤት የተመዘገቡ አባወራዎች (${headConflictReport.totalCount})`,
+                  `Head-in-Other-House Audit (${headConflictReport.totalCount})`
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={openCreateNewFamilyModal}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer transition whitespace-nowrap shadow-xs"
             >
@@ -1086,6 +1176,51 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
           </div>
         )}
       </section>
+
+      {headConflictReport.totalCount > 0 && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+          <div className="flex items-start gap-2.5 leading-relaxed">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="font-extrabold">
+                {t(
+                  `ማስጠንቀቂያ፦ ${headConflictReport.totalCount} በራሳቸው አባወራ ሆነው በሌላ አባወራ ቤት ውስጥ የተመዘገቡ ሁኔታዎች ተገኝተዋል።`,
+                  `Notice: ${headConflictReport.totalCount} Head-of-Household conflicts inside other houses detected.`
+                )}
+              </strong>{' '}
+              <span className="text-amber-900">
+                {t(
+                  `(በድጋሚ የተመዘገቡ፦ ${headConflictReport.duplicateHeadConflicts.length} · በሌላ ቤት «አባወራ» የተባሉ፦ ${headConflictReport.taggedInsideOtherHouseConflicts.length})`,
+                  `(Duplicated in other house: ${headConflictReport.duplicateHeadConflicts.length} · Tagged Head inside house: ${headConflictReport.taggedInsideOtherHouseConflicts.length})`
+                )}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowConflictedFamiliesOnly((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                showConflictedFamiliesOnly
+                  ? 'bg-amber-700 text-white border-amber-700'
+                  : 'bg-white text-amber-950 border-amber-300 hover:bg-amber-100'
+              }`}
+            >
+              {showConflictedFamiliesOnly
+                ? t('✓ ግጭት ያለባቸው ብቻ እየታዩ ነው', 'Showing Conflicted Only')
+                : t(`በዝርዝሩ ለይ (${headConflictReport.conflictedFamilyKeys.size})`, `Filter Houses (${headConflictReport.conflictedFamilyKeys.size})`)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsHeadConflictsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+            >
+              <Split className="w-3.5 h-3.5" />
+              <span>{t('ለይተህ አስተካክል', 'Review & Fix Now')}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {actionBanner && (
         <div className="bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-xl px-4 py-3 text-xs font-extrabold flex items-center justify-between gap-2">
@@ -1261,14 +1396,29 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                               size="sm"
                             />
                             <div>
-                              <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
+                              <div className="font-extrabold text-slate-900 flex flex-wrap items-center gap-1.5">
                                 <span>{m.name}</span>
                                 {isHead && (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-extrabold">
                                     {t('አባወራ', 'Head')}
                                   </span>
                                 )}
+                                {headConflictReport.conflictByMemberId.has(m.id) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsHeadConflictsModalOpen(true)}
+                                    className="px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300 text-[10px] font-extrabold cursor-pointer"
+                                    title={headConflictReport.conflictByMemberId.get(m.id)?.messageAm}
+                                  >
+                                    {t('⚠️ የአባወራ መደራረብ — አስተካክል', '⚠️ Head Conflict — Fix')}
+                                  </button>
+                                )}
                               </div>
+                              {headConflictReport.conflictByMemberId.has(m.id) && (
+                                <div className="text-[10px] font-bold text-rose-700 mt-0.5">
+                                  {headConflictReport.conflictByMemberId.get(m.id)?.messageAm}
+                                </div>
+                              )}
                               {(m.educationLevel || m.occupation) && (
                                 <div className="text-[11px] text-slate-500">
                                   {[m.educationLevel, m.occupation].filter(Boolean).join(' · ')}
@@ -1353,14 +1503,28 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                           ) : (
                             <div className="inline-flex items-center gap-1">
                               {!isHead && (
-                                <button
-                                  type="button"
-                                  onClick={() => handlePromoteHeadQuick(selectedFamily, m)}
-                                  className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-bold cursor-pointer"
-                                  title={t('ይህን አባል የቤተሰቡ አባወራ አድርግ', 'Promote as Head of Household')}
-                                >
-                                  {t('አባወራ አድርግ', 'Make Head')}
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenSplitMemberModal(m)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-[11px] font-bold cursor-pointer"
+                                    title={t(
+                                      'ይህን አባል ከዚህ አባወራ ቤት አውጥተህ በራሱ አዲስ ቤተሰብ አባወራ አድርግ',
+                                      'Split this member out into their own independent household'
+                                    )}
+                                  >
+                                    <Split className="w-3 h-3" />
+                                    <span>{t('ወደ ራሱ ቤት አውጣ', 'Split House')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePromoteHeadQuick(selectedFamily, m)}
+                                    className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-bold cursor-pointer"
+                                    title={t('ይህን አባል የቤተሰቡ አባወራ አድርግ', 'Promote as Head of Household')}
+                                  >
+                                    {t('አባወራ አድርግ', 'Make Head')}
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
@@ -1723,7 +1887,14 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                             size="sm"
                           />
                           <div>
-                            <div className="font-extrabold text-slate-900">{fam.headName}</div>
+                            <div className="font-extrabold text-slate-900 flex flex-wrap items-center gap-1.5">
+                              <span>{fam.headName}</span>
+                              {headConflictReport.conflictedFamilyKeys.has(fam.familyKey) && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-extrabold">
+                                  {t('⚠️ የአባወራ ግጭት', '⚠️ Conflict')}
+                                </span>
+                              )}
+                            </div>
                             {fam.members.length > 1 && (
                               <div className="text-[11px] text-slate-500 truncate max-w-[260px]">
                                 {fam.members
@@ -1888,6 +2059,69 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
                   />
                 </div>
               </div>
+
+              {memberModalMode === 'edit_member' && editingMember && (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-indigo-950">
+                      {t(
+                        'ይህ አባል በስህተት በሌላ አባወራ ቤት ውስጥ ተመዝግቦ ከሆነ፦',
+                        'Move to another family or split into own independent household:'
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const officialCh = mapToOfficialChapel(mChapel);
+                        const standaloneCode = getNextMemberCodeForChapel(churchMembers, officialCh);
+                        setMFamilyCode(standaloneCode);
+                        setMMemberCode(standaloneCode);
+                        setMRelation(mGender === 'ሴ' ? 'ራሷ የቤቱ አባወራ' : 'አባወራ');
+                        setMParentName(mName.trim() || editingMember.name);
+                        if (mGender === 'ሴ') setMWomenCat('female_head');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+                    >
+                      <Split className="w-3 h-3" />
+                      <span>{t('ወደ ራሱ አዲስ ቤተሰብ (አባወራ) ለይ', 'Assign Own New Family Code')}</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                      {t('ወይም ወደ ሌላ ቤተሰብ አዛውር፦', 'Or move into existing family:')}
+                    </span>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const targetFam = allFamilies.find((f) => f.familyKey === e.target.value);
+                        if (!targetFam) return;
+                        setMChapel(targetFam.chapel);
+                        setMFamilyCode(targetFam.familyCode);
+                        setMMemberCode(
+                          getNextFamilySubCode(churchMembers, targetFam.familyCode, targetFam.chapel)
+                        );
+                        setMParentName(targetFam.headName);
+                        if (mRelation === 'አባወራ' || mRelation === 'ራሷ የቤቱ አባወራ') {
+                          setMRelation('የቤተሰብ አባል');
+                        }
+                      }}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-[11px] font-bold text-slate-800"
+                    >
+                      <option value="">
+                        {t('— ወደሚዘዋወርበት ቤተሰብ (አባወራ) ይምረጡ —', '— Pick target Head of Household —')}
+                      </option>
+                      {allFamilies
+                        .filter((f) => f.chapel === mapToOfficialChapel(mChapel))
+                        .slice(0, 400)
+                        .map((f) => (
+                          <option key={`move_${f.familyKey}`} value={f.familyKey}>
+                            {f.headName} ({f.familyCode})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -2341,6 +2575,175 @@ export const FamilyDirectoryAndEditorPanel: React.FC<FamilyDirectoryAndEditorPan
           </div>
         </div>
       )}
+
+      {/* ==================== MODAL: Split Member Out to Own Household ==================== */}
+      {splitMemberTarget && selectedFamily && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 border border-slate-200 max-h-[90dvh] overflow-y-auto shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <Split className="w-5 h-5 text-indigo-700 shrink-0" />
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {t(
+                    `"${splitMemberTarget.name}" ወደ ራሱ ቤተሰብ (አባወራ) ማውጫ`,
+                    `Split "${splitMemberTarget.name}" to Own Household`
+                  )}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSplitMemberTarget(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-xs space-y-1.5">
+              <div className="font-extrabold text-blue-950">
+                {t(
+                  `ከ"${selectedFamily.headName}" (${selectedFamily.familyCode}) ቤት ወጥቶ አዲስ የቤተሰብ መለያ ይሰጠዋል፦`,
+                  `Leaving "${selectedFamily.headName}" (${selectedFamily.familyCode}) with new standalone code:`
+                )}
+              </div>
+              <div className="font-mono font-extrabold text-sm text-indigo-900">
+                {getNextMemberCodeForChapel(
+                  churchMembers,
+                  mapToOfficialChapel(splitMemberTarget.chapel || selectedFamily.chapel)
+                )}
+              </div>
+            </div>
+
+            {(selectedFamily.members.filter(
+              (m) => m.id !== splitMemberTarget.id && m.id !== selectedFamily.headOfHousehold.id
+            ).length > 0 ||
+              selectedFamily.linkedChildren.length > 0) && (
+              <div className="space-y-2 text-xs">
+                <div className="font-bold text-slate-700">
+                  {t(
+                    'ከእሱ/ከእሷ ጋር አብረው ወደ አዲሱ ቤተሰብ መውጣት ያለባቸው ቤተሰቦች/ልጆች ካሉ ይምረጡ (አማራጭ)፦',
+                    'Optional: select dependents/children moving with them into the new household:'
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedFamily.members
+                    .filter(
+                      (m) =>
+                        m.id !== splitMemberTarget.id && m.id !== selectedFamily.headOfHousehold.id
+                    )
+                    .map((dep) => {
+                      const checked = splitDepMembers.includes(dep.id);
+                      return (
+                        <label
+                          key={`m_dep_${dep.id}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                            checked
+                              ? 'bg-blue-900 text-white border-blue-900'
+                              : 'bg-slate-50 text-slate-800 border-slate-200'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setSplitDepMembers((prev) =>
+                                e.target.checked
+                                  ? [...prev, dep.id]
+                                  : prev.filter((id) => id !== dep.id)
+                              )
+                            }
+                            className="accent-amber-400"
+                          />
+                          <span>
+                            {dep.name} ({dep.relationToHead || 'አባል'})
+                          </span>
+                        </label>
+                      );
+                    })}
+                  {selectedFamily.linkedChildren.map((ch) => {
+                    const checked = splitDepChildren.includes(ch.id);
+                    return (
+                      <label
+                        key={`c_dep_${ch.id}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                          checked
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-amber-50 text-slate-800 border-amber-200'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setSplitDepChildren((prev) =>
+                              e.target.checked
+                                ? [...prev, ch.id]
+                                : prev.filter((id) => id !== ch.id)
+                            )
+                          }
+                          className="accent-amber-400"
+                        />
+                        <span>
+                          {ch.name} ({ch.age} {t('ዓመት ልጅ', 'yr child')})
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 text-xs">
+              <button
+                type="button"
+                onClick={() => setSplitMemberTarget(null)}
+                className="px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                {t('ተው', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSplitMemberToOwnFamily}
+                className="px-5 py-2 rounded-xl font-extrabold text-white bg-indigo-700 hover:bg-indigo-800 cursor-pointer"
+              >
+                {t('አረጋግጥና ወደ ራሱ ቤተሰብ አውጣ', 'Confirm & Split Household')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <HeadHouseholdConflictsModal
+        isOpen={isHeadConflictsModalOpen}
+        onClose={() => setIsHeadConflictsModalOpen(false)}
+        churchMembers={churchMembers}
+        churchChildren={churchChildren}
+        currentYearNum={currentYearNum}
+        dismissedSignatures={dismissedHeadConflictSigs}
+        onDismissConflict={(sig) => {
+          setDismissedHeadConflictSigs((prev) => {
+            const next = new Set(prev);
+            next.add(sig);
+            saveDismissedHeadConflictSignatures(next);
+            return next;
+          });
+        }}
+        onRestoreDismissed={() => {
+          const empty = new Set<string>();
+          saveDismissedHeadConflictSignatures(empty);
+          setDismissedHeadConflictSigs(empty);
+        }}
+        onResolveDuplicates={onResolveDuplicateMembers}
+        onBatchUpdateFamilyMembers={onBatchUpdateFamilyMembers}
+        onUpdateMember={onUpdateMember}
+        onDeleteSingleMember={onDeleteMember}
+        onOpenFamilyByKey={(fk) => {
+          setSelectedFamilyKey(fk);
+          setShowConfirmDeleteFamily(false);
+          setConfirmDeleteMemberId(null);
+          setConfirmDeleteChildId(null);
+        }}
+      />
     </div>
   );
 };

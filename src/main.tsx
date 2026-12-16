@@ -4,6 +4,7 @@ import App from './App.tsx';
 import './index.css';
 import { LanguageProvider } from './context/LanguageContext';
 import { TextWeightProvider } from './context/TextWeightContext';
+import { HoverInfoReaderProvider } from './components/HoverInfoReader';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
@@ -17,7 +18,9 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <TextWeightProvider>
     <LanguageProvider>
-      <App />
+      <HoverInfoReaderProvider>
+        <App />
+      </HoverInfoReaderProvider>
     </LanguageProvider>
   </TextWeightProvider>
 );

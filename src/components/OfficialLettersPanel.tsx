@@ -37,6 +37,7 @@ import {
   SpiritualMember
 } from '../types';
 import { CHURCH_ORG_UNITS } from '../constants/churchStructure';
+import { buildLetterRecipientGroups } from '../utils/letterRecipients';
 import { generateUniqueId } from '../utils/idGenerator';
 import { DualDateBadge, DualDateInput } from './DualDate';
 import { formatDualDateText, getTodayIsoDate, gregorianToEthiopian } from '../utils/ethiopianDate';
@@ -1871,19 +1872,56 @@ export const OfficialLettersPanel: React.FC<OfficialLettersPanelProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-600 mb-1">
-                  ደብዳቤው የሚላክለት አካል (ለ፦ ...)
-                </label>
-                <input
-                  type="text"
-                  value={draft.recipientOrToWhom || ''}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, recipientOrToWhom: e.target.value }))
-                  }
-                  placeholder="ለሚመለከተው ሁሉ / ለ___ ቃለ ሕይወት ቤተ ክርስቲያን"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold"
-                />
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    ለማን (የተቀባይ ምርጫ ዝርዝር፦ ከስር ላሉት፣ ለበላይ መዋቅር፣ ለመንግሥት፣ ለድርጅቶች)
+                  </label>
+                  <select
+                    value=""
+                    data-hover-info="ከስር ላሉት ክፍሎች፣ ለበላይ መዋቅር፣ ለመንግሥት መስሪያ ቤቶች ወይም ለድርጅቶች በቀጥታ ይምረጡ"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setDraft((prev) => ({ ...prev, recipientOrToWhom: val }));
+                    }}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-bold bg-white text-slate-900 cursor-pointer"
+                  >
+                    <option value="">— ከዝርዝሩ ይምረጡ ወይም ከታች በእጅ ይጻፉ —</option>
+                    {buildLetterRecipientGroups({
+                      pageScopeKey: workspaceUnitId ? `unit:${workspaceUnitId}` : undefined,
+                      isAdmin:
+                        !workspaceUnitId ||
+                        workspaceUnitId === 'admin_finance' ||
+                        workspaceUnitId === 'elders_council' ||
+                        workspaceUnitId === 'general_assembly',
+                      internalOnly: false
+                    }).map((grp) => (
+                      <optgroup key={grp.category} label={grp.groupLabelAm}>
+                        {grp.options.map((opt) => (
+                          <option key={opt.id} value={opt.labelAm}>
+                            {opt.labelAm}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    ደብዳቤው የሚላክለት አካል (ለ፦ ...)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.recipientOrToWhom || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, recipientOrToWhom: e.target.value }))
+                    }
+                    placeholder="ለሚመለከተው ሁሉ / ለ___ ቃለ ሕይወት ቤተ ክርስቲያን / ለከተማ አስተዳደር..."
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold bg-white"
+                  />
+                </div>
               </div>
 
               {/* Signatory Section */}

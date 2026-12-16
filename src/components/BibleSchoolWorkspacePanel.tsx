@@ -27,18 +27,21 @@ import {
   ChevronUp,
   FileJson,
   Calculator,
-  Copy
+  Copy,
+  Landmark
 } from 'lucide-react';
 import {
   BibleSchoolCourseRecord,
   BibleSchoolProgram,
   BibleSchoolSemesterFeeDecision,
   BibleSchoolSemesterKey,
+  BibleSchoolStudentEligibilityCategory,
   BibleSchoolStudentRecord,
   BibleSchoolTeacherCoursePaymentRecord,
   BibleSchoolTeacherCourseRateConfig,
   BibleSchoolTeacherPayBasis,
   BibleSchoolTeacherRecord,
+  BibleSchoolUpperDistributionConfig,
   ChurchHRRecord,
   ChurchMember,
   DepartmentFinanceRecord
@@ -83,12 +86,21 @@ import {
   parseBibleSchoolTeachersFromRows
 } from '../utils/bibleSchoolJsonAndBulkImport';
 
+import { BibleSchoolUpperSplitPanel } from './BibleSchoolUpperSplitPanel';
+import {
+  buildUpperStructureReports,
+  ensureUpperDistributionConfig,
+  getEligibilityLabelAm,
+  getEligibilityLabelEn
+} from '../utils/bibleSchoolUpperStructureSplit';
+
 export type BibleSchoolActiveMode =
   | 'students'
   | 'fee_decisions'
   | 'teachers'
   | 'courses'
-  | 'teacher_payments';
+  | 'teacher_payments'
+  | 'upper_split';
 
 interface BibleSchoolWorkspacePanelProps {
   mode: BibleSchoolActiveMode;
@@ -99,6 +111,7 @@ interface BibleSchoolWorkspacePanelProps {
   courses?: BibleSchoolCourseRecord[];
   teacherRates?: BibleSchoolTeacherCourseRateConfig;
   teacherPayments?: BibleSchoolTeacherCoursePaymentRecord[];
+  upperDistribution?: BibleSchoolUpperDistributionConfig;
   finances: DepartmentFinanceRecord[];
   churchMembers: ChurchMember[];
   hrRecords?: ChurchHRRecord[];
@@ -110,6 +123,7 @@ interface BibleSchoolWorkspacePanelProps {
   onSaveCourses?: (next: BibleSchoolCourseRecord[]) => void;
   onSaveTeacherRates?: (next: BibleSchoolTeacherCourseRateConfig) => void;
   onSaveTeacherPayments?: (next: BibleSchoolTeacherCoursePaymentRecord[]) => void;
+  onSaveUpperDistribution?: (next: BibleSchoolUpperDistributionConfig) => void;
   onAddFinanceEntry: (entry: Omit<DepartmentFinanceRecord, 'id'>) => void;
   onNavigateToFinanceLedger?: () => void;
   onNavigateMode?: (target: BibleSchoolActiveMode) => void;
@@ -128,8 +142,19 @@ const PROGRAM_OPTIONS: { key: BibleSchoolProgram; labelAm: string; labelEn: stri
 
 const YEAR_LEVEL_OPTIONS = ['1ኛ ዓመት', '2ኛ ዓመት', '3ኛ ዓመት', '4ኛ ዓመት', 'ተከታታይ / ልዩ'];
 const STUDY_MODES = ['ቀን (Regular)', 'ማታ (Evening)', 'ቅዳሜና እሁድ (Weekend)'];
-const SCHOLARSHIP_STATUSES = ['መደበኛ ከፋይ', 'ግማሽ ነጻ (50%)', 'ሙሉ ነጻ (Scholarship)'];
-const STUDENT_STATUSES = ['ንቁ (በመማር ላይ)', 'የተመረቀ', 'በእረፍት', 'የተቋረጠ'];
+const SCHOLARSHIP_STATUSES = [
+  'መደበኛ ከፋይ',
+  'ግማሽ ነጻ (50%)',
+  'ሙሉ ነጻ (Scholarship)',
+  'በት/ቤት ስፖንሰር (School Sponsored)'
+];
+const STUDENT_STATUSES = [
+  'ንቁ (በመማር ላይ)',
+  'የተመረቀ',
+  'በእረፍት',
+  'የተቋረጠ',
+  'ውዝድሮ (Withdrawal)'
+];
 
 const TEACHER_QUALIFICATIONS = [
   'ዶክትሬት (PhD / D.Min)',
@@ -168,6 +193,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   courses = [],
   teacherRates,
   teacherPayments = [],
+  upperDistribution,
   finances,
   churchMembers,
   hrRecords = [],
@@ -179,6 +205,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   onSaveCourses,
   onSaveTeacherRates,
   onSaveTeacherPayments,
+  onSaveUpperDistribution,
   onAddFinanceEntry,
   onNavigateToFinanceLedger,
   onNavigateMode
@@ -188,7 +215,14 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
 
   // ==================== SHARED FEE DECISION RESOLVER ====================
   const resolveDecidedFeeForStudent = (st: BibleSchoolStudentRecord): number => {
-    if (st.scholarshipStatus === 'ሙሉ ነጻ (Scholarship)') return 0;
+    if (
+      st.scholarshipStatus === 'ሙሉ ነጻ (Scholarship)' ||
+      st.scholarshipStatus === 'በት/ቤት ስፖንሰር (School Sponsored)' ||
+      st.eligibilityCategory === 'SCHOOL_SPONSORED' ||
+      st.eligibilityCategory === 'FREE_SCHOLARSHIP'
+    ) {
+      return 0;
+    }
     if (typeof st.decidedFeeOverride === 'number' && !Number.isNaN(st.decidedFeeOverride)) {
       return Math.max(0, st.decidedFeeOverride);
     }
@@ -244,8 +278,19 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   const [stReceipt, setStReceipt] = useState('');
   const [stPaymentDate, setStPaymentDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [stStatus, setStStatus] = useState(STUDENT_STATUSES[0]);
+  const [stEligibilityCategory, setStEligibilityCategory] = useState<'' | BibleSchoolStudentEligibilityCategory>('');
   const [stNotes, setStNotes] = useState('');
   const [stAlsoSyncToFinance, setStAlsoSyncToFinance] = useState(false);
+
+  const upperSplitQuickSummary = useMemo(
+    () =>
+      buildUpperStructureReports(
+        students,
+        ensureUpperDistributionConfig(upperDistribution, currentYear),
+        currentYear
+      ).grandTotals,
+    [students, upperDistribution, currentYear]
+  );
 
   // Quick Payment Modal
   const [payingStudent, setPayingStudent] = useState<BibleSchoolStudentRecord | null>(null);
@@ -367,6 +412,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setStReceipt('');
     setStPaymentDate(new Date().toISOString().split('T')[0]);
     setStStatus(STUDENT_STATUSES[0]);
+    setStEligibilityCategory('');
     setStNotes('');
     setStAlsoSyncToFinance(false);
     setIsStudentModalOpen(true);
@@ -394,6 +440,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setStReceipt(st.receiptNumber || '');
     setStPaymentDate(st.paymentDate || new Date().toISOString().split('T')[0]);
     setStStatus(st.status || STUDENT_STATUSES[0]);
+    setStEligibilityCategory(st.eligibilityCategory || '');
     setStNotes(st.notes || '');
     setStAlsoSyncToFinance(false);
     setIsStudentModalOpen(true);
@@ -425,6 +472,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
       paymentDate: paidNum > 0 ? stPaymentDate : undefined,
       scholarshipStatus: stScholarship,
       status: stStatus,
+      eligibilityCategory: stEligibilityCategory || undefined,
       enrolledDate: new Date().toISOString().split('T')[0],
       notes: stNotes.trim() || undefined
     };
@@ -2779,6 +2827,51 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                 </button>
               )}
             </div>
+
+            {/* Linked Dynamic Upper-Structure Split (%) Summary Card */}
+            <div className="mt-4 pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-extrabold text-slate-900">
+                  {t(
+                    'የላይኛው መዋቅር ተለዋዋጭ ፐርሰንታዊ ክፍፍል (ዋና መምሪያ እና ቀጠና)',
+                    'Dynamic Upper-Structure Revenue Split (Head Office & Zonal)'
+                  )}
+                </div>
+                <div className="text-xs text-slate-600 tabular-nums">
+                  {t('ዋና ጽ/ቤት፦', 'Head Office:')}{' '}
+                  <strong className="text-blue-950">
+                    {upperSplitQuickSummary.headOfficeAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })} {t('ብር', 'ETB')}
+                  </strong>
+                  {' · '}
+                  {t('ቀጠና፦', 'Zonal Office:')}{' '}
+                  <strong className="text-indigo-900">
+                    {upperSplitQuickSummary.zonalOfficeAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })} {t('ብር', 'ETB')}
+                  </strong>
+                  {' · '}
+                  {t('ት/ቤቱ ቀሪ፦', 'School Retained:')}{' '}
+                  <strong className="text-emerald-800">
+                    {upperSplitQuickSummary.schoolRetainedAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })} {t('ብር', 'ETB')}
+                  </strong>
+                  {' · '}
+                  <span className="text-slate-500">
+                    {t(
+                      `ከ${upperSplitQuickSummary.eligibleStudents} ከፋይ ተማሪዎች (${upperSplitQuickSummary.excludedStudents} ተገለዋል)`,
+                      `${upperSplitQuickSummary.eligibleStudents} paying (${upperSplitQuickSummary.excludedStudents} excluded)`
+                    )}
+                  </span>
+                </div>
+              </div>
+              {onNavigateMode && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateMode('upper_split')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap print:hidden"
+                >
+                  <Landmark className="w-3.5 h-3.5" />
+                  <span>{t('የላይኛው መዋቅር ክፍፍል (%) ክፈት', 'Open Upper Split (%)')}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -4022,6 +4115,32 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
         </div>
       )}
 
+      {/* ===================== MODE 6: DYNAMIC UPPER STRUCTURE SPLIT (%) ===================== */}
+      {mode === 'upper_split' && (
+        <BibleSchoolUpperSplitPanel
+          currentYear={currentYear}
+          students={students}
+          upperDistribution={upperDistribution}
+          compactTables={compactTables}
+          onSaveUpperDistribution={(next) => onSaveUpperDistribution?.(next)}
+          onUpdateStudentEligibility={(studentId, nextCategory) => {
+            onSaveStudents(
+              students.map((s) =>
+                s.id === studentId ? { ...s, eligibilityCategory: nextCategory } : s
+              )
+            );
+            setFeedbackBanner(
+              t(
+                `✓ የተማሪው የክፍፍል ምድብ ወደ "${getEligibilityLabelAm(nextCategory)}" ተዘምኗል።`,
+                `✓ Student eligibility updated to "${getEligibilityLabelEn(nextCategory)}".`
+              )
+            );
+            setTimeout(() => setFeedbackBanner(''), 3500);
+          }}
+          onAddFinanceEntry={onAddFinanceEntry}
+        />
+      )}
+
       {/* ===================== MODAL: ADD/EDIT STUDENT ===================== */}
       {isStudentModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-3">
@@ -4267,6 +4386,61 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                   <label className="block font-bold text-slate-700 mb-1">{t('የክፍያ ቀን', 'Payment Date')}</label>
                   <DualDateInput value={stPaymentDate} onChange={setStPaymentDate} />
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {t(
+                    'የላይኛው መዋቅር ክፍፍል ብቁነት (Upper-Structure Split Eligibility)',
+                    'Upper-Structure Revenue Split Eligibility'
+                  )}
+                </label>
+                <select
+                  value={stEligibilityCategory}
+                  onChange={(e) =>
+                    setStEligibilityCategory(
+                      e.target.value as '' | BibleSchoolStudentEligibilityCategory
+                    )
+                  }
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-bold"
+                >
+                  <option value="">
+                    {t(
+                      'በተማሪው ሁኔታ መሰረት በራስ-ሰር (Auto from Fee/Student Status)',
+                      'Auto-detect from Fee Status & Student Status'
+                    )}
+                  </option>
+                  <option value="ACTIVE_PAYING">
+                    {t(
+                      'ACTIVE_PAYING — መደበኛ ከፋይ (በክፍፍል ስሌት ውስጥ ይካተታል)',
+                      'ACTIVE_PAYING — Paying Student (Included in Split)'
+                    )}
+                  </option>
+                  <option value="SCHOOL_SPONSORED">
+                    {t(
+                      'SCHOOL_SPONSORED — በት/ቤት ስፖንሰር (ከላይኛው መዋቅር ክፍፍል ይገለላል)',
+                      'SCHOOL_SPONSORED — School Sponsored (Excluded)'
+                    )}
+                  </option>
+                  <option value="FREE_SCHOLARSHIP">
+                    {t(
+                      'FREE_SCHOLARSHIP — ሙሉ ነጻ ስኮላርሺፕ (ከክፍፍል ይገለላል)',
+                      'FREE_SCHOLARSHIP — Free Scholarship (Excluded)'
+                    )}
+                  </option>
+                  <option value="DROPOUT">
+                    {t(
+                      'DROPOUT — ያቋረጠ (ከክፍፍል ይገለላል)',
+                      'DROPOUT — Dropout (Excluded)'
+                    )}
+                  </option>
+                  <option value="WITHDRAWAL">
+                    {t(
+                      'WITHDRAWAL — ውዝድሮ (ከክፍፍል ይገለላል)',
+                      'WITHDRAWAL — Withdrawal (Excluded)'
+                    )}
+                  </option>
+                </select>
               </div>
 
               {editingStudentId === null && Number(stPaidAmount) > 0 && (

@@ -85,6 +85,7 @@ import {
   getQuarterShortLabel,
   reconcilePlanWithExecutionLogs
 } from '../utils/planExecutionRollup';
+import { buildUpperStructureReports } from '../utils/bibleSchoolUpperStructureSplit';
 import {
   CHURCH_ORG_UNITS,
   createDefaultEldersCouncilWorkspaceData,
@@ -286,16 +287,21 @@ interface DepartmentWorkspacePageProps {
   chapelList: string[];
   classList: string[];
   studentsByClass: { [className: string]: Student[] };
-  onBatchAddMembers: (members: ChurchMember[], mode?: 'append' | 'replace', baselineYear?: number) => void;
+  onBatchAddMembers: (members: ChurchMember[], mode?: 'append' | 'replace' | 'refresh_merge', baselineYear?: number) => void;
   onAddMember: (member: Omit<ChurchMember, 'id'>) => ChurchMember | void;
   onUpdateMember: (member: ChurchMember) => void;
   onAddChild?: (child: Omit<ChurchChild, 'id'>) => void;
   onUpdateChild?: (child: ChurchChild) => void;
   onDeleteChild?: (id: number) => void;
   onDeleteMember: (id: number) => void;
+  onResolveDuplicateMembers?: (
+    updatedPrimaries: ChurchMember[],
+    mergePairs: Array<{ fromId: number; intoId: number }>
+  ) => void;
   onBatchUpdateFamilyMembers?: (memberUpdates: ChurchMember[], childUpdates?: ChurchChild[]) => void;
   onDeleteFamilyGroup?: (memberIds: number[], childIdsToDelete?: number[]) => void;
   onClearChurchMembers: () => void;
+  onClearChurchChildren?: (chapelFilter?: string | string[]) => void;
   onExtractChildrenToChildrenTab: (children: Omit<ChurchChild, 'id'>[], mode?: 'append' | 'replace') => void;
   onBulkIncrementAges?: (options: Omit<BulkAgeIncrementOptions, 'targetAcademicYear'>) => BulkAgeIncrementStats | null;
   nameScriptMode?: NameScriptMode;
@@ -372,6 +378,7 @@ type SubTabId =
   | 'bible_teachers'
   | 'bible_courses'
   | 'bible_teacher_payments'
+  | 'bible_upper_split'
   | 'leaders'
   | 'members'
   | 'activities'
@@ -428,9 +435,11 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
   onUpdateChild,
   onDeleteChild,
   onDeleteMember,
+  onResolveDuplicateMembers,
   onBatchUpdateFamilyMembers,
   onDeleteFamilyGroup,
   onClearChurchMembers,
+  onClearChurchChildren,
   onExtractChildrenToChildrenTab,
   onBulkIncrementAges,
   nameScriptMode,
@@ -727,7 +736,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         { value: 'bible_fee_decisions', labelAm: 'የሰሚስተሩ ክፍያ ውሳኔ', labelEn: 'Semester Fee Decisions' },
         { value: 'bible_teachers', labelAm: 'የትምህርት ቤት መምህራን ፕሮፋይል', labelEn: 'Bible School Teachers Profile' },
         { value: 'bible_courses', labelAm: 'የትምህርት ዓይነቶች (Courses)', labelEn: 'Courses & Subjects' },
-        { value: 'bible_teacher_payments', labelAm: 'የመምህራን ኮርስ ክፍያ (ድግሪ/ድፕሎማ)', labelEn: 'Teacher Course Payments' }
+        { value: 'bible_teacher_payments', labelAm: 'የመምህራን ኮርስ ክፍያ (ድግሪ/ድፕሎማ)', labelEn: 'Teacher Course Payments' },
+        { value: 'bible_upper_split', labelAm: 'የላይኛው መዋቅር ክፍፍል (%)', labelEn: 'Upper Structure Split (%)' }
       );
     }
     if (unitId === 'spiritual_council' || unitId === 'admin_finance' || unitId === 'elders_council') {
@@ -1804,6 +1814,44 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         ];
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bsPayRows), 'የመምህራን_ኮርስ_ክፍያ');
       }
+      if ((ws.bibleSchoolStudents || []).length > 0 || ws.bibleSchoolUpperDistribution) {
+        const splitReport = buildUpperStructureReports(
+          ws.bibleSchoolStudents || [],
+          ws.bibleSchoolUpperDistribution,
+          currentYear
+        );
+        const semNameAm = (sem: string) =>
+          sem === 'sem1' ? '1ኛ ሴሚስተር' : sem === 'sem2' ? '2ኛ ሴሚስተር' : 'ክረምት / ልዩ';
+        const bsUpperRows = [
+          [`የመጽሐፍ ቅዱስ ትምህርት ቤት — የላይኛው መዋቅር ተለዋዋጭ ክፍፍል (${currentYear} ዓ/ም)`],
+          ['ተከፋይ', 'ሴሚስተር / ፕሮግራም', 'ከፋይ ተማሪ', 'የተገለሉ', 'ጠቅላላ ክፍያ', 'ዋና ጽ/ቤት (ብር)', 'ቀጠና (ብር)', 'ጠቅላላ የላይኛው መዋቅር', 'ት/ቤቱ ቀሪ'],
+          ...splitReport.combinedSemesterTotals.map((row) => [
+            'ጠቅላላ ሴሚስተር (ድግሪ+ድፕሎማ)',
+            `${row.academicYear} ${semNameAm(row.semester)}`,
+            row.eligibleStudents,
+            row.excludedStudents,
+            row.eligiblePaidTotal,
+            row.headOfficeAmount,
+            row.zonalOfficeAmount,
+            row.totalUpperStructureAmount,
+            row.schoolRetainedAmount
+          ]),
+          [],
+          ['ፕሮግራም (ተለያይቶ)', 'ሴሚስተር', 'ከፋይ ተማሪ', 'ዋና %', 'ቀጠና %', 'ጠቅላላ ክፍያ', 'ዋና ጽ/ቤት (ብር)', 'ቀጠና (ብር)', 'ት/ቤቱ ቀሪ'],
+          ...splitReport.separateByProgram.map((row) => [
+            row.program === 'degree' ? 'ድግሪ (Degree)' : 'ድፕሎማ (Diploma)',
+            `${row.academicYear} ${semNameAm(row.semester)}`,
+            row.eligibleStudents,
+            `${row.headOfficePct}%`,
+            `${row.zonalOfficePct}%`,
+            row.eligiblePaidTotal,
+            row.headOfficeAmount,
+            row.zonalOfficeAmount,
+            row.schoolRetainedAmount
+          ])
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bsUpperRows), 'የላይኛው_መዋቅር_ክፍፍል');
+      }
     }
 
     XLSX.writeFile(wb, `${unit.name}_${currentYear}.xlsx`);
@@ -2274,6 +2322,11 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               `Teacher Payouts (${(ws.bibleSchoolTeacherPayments || []).length})`
             ),
             icon: Calculator
+          },
+          {
+            id: 'bible_upper_split' as SubTabId,
+            label: t('የላይኛው መዋቅር ክፍፍል (%)', 'Upper Split (%)'),
+            icon: Landmark
           }
         ]
       : []),
@@ -3416,6 +3469,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           onDeleteChild={onDeleteChild}
           onBatchUpdateFamilyMembers={onBatchUpdateFamilyMembers}
           onDeleteFamilyGroup={onDeleteFamilyGroup}
+          onResolveDuplicateMembers={onResolveDuplicateMembers}
           onBackToOverview={() => setActiveSubTab('overview')}
         />
       )}
@@ -3449,7 +3503,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
             }))
           }
           onDeleteMember={onDeleteMember}
+          onResolveDuplicateMembers={onResolveDuplicateMembers}
           onClearChurchMembers={onClearChurchMembers}
+          onClearChurchChildren={onClearChurchChildren ? () => onClearChurchChildren() : undefined}
           onExtractChildrenToChildrenTab={onExtractChildrenToChildrenTab}
           onBulkIncrementAges={onBulkIncrementAges}
           currentUserRole={currentUserRole}
@@ -5058,13 +5114,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         />
       )}
 
-      {/* Sub-view: Bible School Modules (Students, Semester Fee Decisions, Teachers Profile, Courses, Teacher Course Payments) */}
+      {/* Sub-view: Bible School Modules (Students, Semester Fee Decisions, Teachers Profile, Courses, Teacher Course Payments, Upper Structure Split %) */}
       {unitId === 'bible_school' &&
         (activeSubTab === 'bible_students' ||
           activeSubTab === 'bible_fee_decisions' ||
           activeSubTab === 'bible_teachers' ||
           activeSubTab === 'bible_courses' ||
-          activeSubTab === 'bible_teacher_payments') && (
+          activeSubTab === 'bible_teacher_payments' ||
+          activeSubTab === 'bible_upper_split') && (
           <BibleSchoolWorkspacePanel
             mode={
               activeSubTab === 'bible_students'
@@ -5075,7 +5132,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 ? 'teachers'
                 : activeSubTab === 'bible_courses'
                 ? 'courses'
-                : 'teacher_payments'
+                : activeSubTab === 'bible_teacher_payments'
+                ? 'teacher_payments'
+                : 'upper_split'
             }
             currentYear={currentYear}
             students={ws.bibleSchoolStudents || []}
@@ -5084,6 +5143,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
             courses={ws.bibleSchoolCourses || []}
             teacherRates={ws.bibleSchoolTeacherRates}
             teacherPayments={ws.bibleSchoolTeacherPayments || []}
+            upperDistribution={ws.bibleSchoolUpperDistribution}
             finances={ws.finances || []}
             churchMembers={churchMembers}
             hrRecords={departmentDataMap.admin_finance?.hrRecords || []}
@@ -5125,6 +5185,12 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 bibleSchoolTeacherPayments: next
               }))
             }
+            onSaveUpperDistribution={(next) =>
+              onUpdateDepartmentData('bible_school', (prev) => ({
+                ...prev,
+                bibleSchoolUpperDistribution: next
+              }))
+            }
             onAddFinanceEntry={(entry) =>
               onUpdateDepartmentData('bible_school', (prev) => ({
                 ...prev,
@@ -5138,7 +5204,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 fee_decisions: 'bible_fee_decisions',
                 teachers: 'bible_teachers',
                 courses: 'bible_courses',
-                teacher_payments: 'bible_teacher_payments'
+                teacher_payments: 'bible_teacher_payments',
+                upper_split: 'bible_upper_split'
               };
               if (map[target]) setActiveSubTab(map[target]);
             }}

@@ -28,7 +28,11 @@ import {
   BookOpen,
   Award,
   Plus,
-  FolderOpen
+  FolderOpen,
+  GitMerge,
+  RefreshCw,
+  FileSpreadsheet,
+  AlertTriangle
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import {
@@ -58,6 +62,7 @@ import { BulkAgeIncrementOptions, BulkAgeIncrementStats } from '../utils/ageUpda
 import {
   matchesAmharicSearch,
   normalizeAmharicSearchText,
+  parseChurchMembersJsonFile,
   parseChurchWorkbookAllSheets
 } from '../utils/churchExcelParser';
 import {
@@ -98,6 +103,19 @@ import {
 import { PersonPhotoField, PersonPhotoValue } from './PersonPhotoField';
 import { PersonAvatarBadge } from './PersonAvatarBadge';
 import { MemberUnifiedProfileModal } from './MemberUnifiedProfileModal';
+import { DuplicateChurchMembersModal } from './DuplicateChurchMembersModal';
+import { HeadHouseholdConflictsModal } from './HeadHouseholdConflictsModal';
+import {
+  detectDuplicateChurchMembers,
+  loadDismissedDuplicateSignatures,
+  normalizeAmharicFuzzyDuplicateName,
+  saveDismissedDuplicateSignatures
+} from '../utils/churchMemberDeduplicator';
+import {
+  detectHeadInOtherHouseholdConflicts,
+  loadDismissedHeadConflictSignatures,
+  saveDismissedHeadConflictSignatures
+} from '../utils/headHouseholdConflictResolver';
 
 interface ChurchMasterTabProps {
   currentYear: string;
@@ -111,12 +129,21 @@ interface ChurchMasterTabProps {
   teachers?: Teacher[];
   choirMembers?: ChoirMember[];
   spiritualMembers?: SpiritualMember[];
-  onBatchAddMembers: (members: ChurchMember[], mode?: 'append' | 'replace', baselineYear?: number) => void;
+  onBatchAddMembers: (
+    members: ChurchMember[],
+    mode?: 'append' | 'replace' | 'refresh_merge',
+    baselineYear?: number
+  ) => void;
   onAddMember: (member: Omit<ChurchMember, 'id'>) => ChurchMember | void;
   onUpdateMember: (member: ChurchMember) => void;
   onUpdateEvangelismMemberStatus?: (member: ChurchMember, nextStatus: EvangelismMemberStatus) => void;
   onDeleteMember: (id: number) => void;
+  onResolveDuplicateMembers?: (
+    updatedPrimaries: ChurchMember[],
+    mergePairs: Array<{ fromId: number; intoId: number }>
+  ) => void;
   onClearChurchMembers: () => void;
+  onClearChurchChildren?: () => void;
   onExtractChildrenToChildrenTab: (children: Omit<ChurchChild, 'id'>[], mode?: 'append' | 'replace') => void;
   onBulkIncrementAges?: (options: Omit<BulkAgeIncrementOptions, 'targetAcademicYear'>) => BulkAgeIncrementStats | null;
   currentUserRole: Role | null;
@@ -143,7 +170,9 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   onUpdateMember,
   onUpdateEvangelismMemberStatus,
   onDeleteMember,
+  onResolveDuplicateMembers,
   onClearChurchMembers,
+  onClearChurchChildren,
   onExtractChildrenToChildrenTab,
   onBulkIncrementAges,
   currentUserRole,
@@ -182,6 +211,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   );
   const [displayLayoutMode, setDisplayLayoutMode] = useState<'table' | 'grouped_chapels'>('table');
   const [extractedSuccessMsg, setExtractedSuccessMsg] = useState<string>('');
+  const [actionErrorMsg, setActionErrorMsg] = useState<string>('');
   const [selectedAgeCohort, setSelectedAgeCohort] = useState<string>('all');
   const [sundaySchoolFilter, setSundaySchoolFilter] = useState<'all' | 'enrolled' | 'not_enrolled_children'>('all');
   const [selectedSpiritualFilter, setSelectedSpiritualFilter] = useState<SpiritualFilterValue>('all');
@@ -194,7 +224,24 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   const [selectedProfileMemberId, setSelectedProfileMemberId] = useState<number | null>(null);
   const [isNameCompareModalOpen, setIsNameCompareModalOpen] = useState<boolean>(false);
   const [isAgeModalOpen, setIsAgeModalOpen] = useState<boolean>(false);
+  const [isDuplicatesModalOpen, setIsDuplicatesModalOpen] = useState<boolean>(false);
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState<boolean>(false);
+  const [dismissedDuplicateSigs, setDismissedDuplicateSigs] = useState<Set<string>>(() =>
+    loadDismissedDuplicateSignatures()
+  );
   const [excelBaselineYear, setExcelBaselineYear] = useState<number>(2017);
+  const [isClearDbModalOpen, setIsClearDbModalOpen] = useState<boolean>(false);
+  const [alsoClearChildrenOnReset, setAlsoClearChildrenOnReset] = useState<boolean>(false);
+  const [pendingImportBatch, setPendingImportBatch] = useState<{
+    fileName: string;
+    fileType: 'excel' | 'json';
+    sheetCount: number;
+    sheetCounts: Record<string, number>;
+    members: ChurchMember[];
+    children: Omit<ChurchChild, 'id'>[];
+  } | null>(null);
+  const [importReloadMode, setImportReloadMode] = useState<'replace' | 'refresh_merge'>('replace');
+  const [replaceChildrenOnReload, setReplaceChildrenOnReload] = useState<boolean>(false);
 
   // Pagination for high capacity (5,300+ members)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -374,7 +421,11 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
   // Members mapped with Sunday School enrollment status + Ministry Profile
   const churchMembersWithStatus = useMemo(() => {
     return effectiveMembers.map((m) => {
-      const match = matchChildNameToSundaySchool(m.name, sundaySchoolIndex);
+      const match = matchChildNameToSundaySchool(m.name, sundaySchoolIndex, {
+        linkedMemberId: m.id,
+        memberCode: m.memberCode,
+        chapel: m.chapel
+      });
       const parsed = parseChildAge(m.age, parseInt(currentYear, 10) || 2018, 'auto');
       let numAge = parsed.age;
       if (numAge === -1 && m.age) {
@@ -383,6 +434,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
       }
       if (numAge === -1) numAge = 35;
       const isChild = numAge >= 0 && numAge <= 14;
+      const resolvedClass = match ? match.className : m.sundaySchoolClass || null;
       const profile = memberMinistryProfileMap.get(m.id) || {
         serviceRoles: m.serviceRoles || [],
         autoServiceRoles: [],
@@ -398,15 +450,53 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         ...m,
         numAge,
         isChild,
-        isEnrolled: Boolean(match),
-        enrolledClass: match ? match.className : null,
+        isEnrolled: Boolean(match || m.sundaySchoolClass),
+        enrolledClass: resolvedClass,
         matchedStudent: match ? match.student : null,
-        matchLabel: match ? match.matchLabel : null,
+        matchLabel: match
+          ? match.matchLabel
+          : m.sundaySchoolClass
+          ? 'በቋቱ የተመዘገበ የሰንበት ክፍል'
+          : null,
         studentAge: match?.student?.age ?? null,
         profile
       };
     });
   }, [effectiveMembers, sundaySchoolIndex, currentYear, memberMinistryProfileMap]);
+
+  const sundaySchoolCrossStats = useMemo(() => {
+    let childrenTotal = 0;
+    let childrenEnrolled = 0;
+    let childrenNotEnrolled = 0;
+    let totalMatchedAllAges = 0;
+
+    churchMembersWithStatus.forEach((m) => {
+      const memberChapel = mapToOfficialChapel(m.chapel || '');
+      if (selectedChapels.length > 0 && !selectedChapels.includes(memberChapel)) return;
+      if (selectedChapels.length === 0 && selectedChapelFilter !== 'all' && memberChapel !== selectedChapelFilter) {
+        return;
+      }
+
+      if (m.isEnrolled) totalMatchedAllAges += 1;
+      if (m.isChild) {
+        childrenTotal += 1;
+        if (m.isEnrolled) childrenEnrolled += 1;
+        else childrenNotEnrolled += 1;
+      }
+    });
+
+    const enrolledPercent =
+      childrenTotal > 0 ? Math.round((childrenEnrolled / childrenTotal) * 100) : 0;
+
+    return {
+      childrenTotal,
+      childrenEnrolled,
+      childrenNotEnrolled,
+      totalMatchedAllAges,
+      totalStudentsInYear: sundaySchoolIndex.allStudentsList.length,
+      enrolledPercent
+    };
+  }, [churchMembersWithStatus, selectedChapels, selectedChapelFilter, sundaySchoolIndex]);
 
   const availableSectorOptions = useMemo(() => {
     const labelById = new Map<string, string>(
@@ -433,6 +523,42 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
       }))
       .sort((a, b) => b.count - a.count);
   }, [churchMembersWithStatus]);
+
+  const [isHeadConflictsModalOpen, setIsHeadConflictsModalOpen] = useState<boolean>(false);
+  const [dismissedHeadConflictSigs, setDismissedHeadConflictSigs] = useState<Set<string>>(() =>
+    loadDismissedHeadConflictSignatures()
+  );
+
+  const headConflictReport = useMemo(
+    () =>
+      detectHeadInOtherHouseholdConflicts(
+        effectiveMembers,
+        churchChildren,
+        parseInt(currentYear, 10) || 2019,
+        dismissedHeadConflictSigs
+      ),
+    [effectiveMembers, churchChildren, currentYear, dismissedHeadConflictSigs]
+  );
+
+  const duplicateReport = useMemo(
+    () => detectDuplicateChurchMembers(effectiveMembers, dismissedDuplicateSigs),
+    [effectiveMembers, dismissedDuplicateSigs]
+  );
+
+  const handleDismissDuplicateGroup = (sig: string) => {
+    setDismissedDuplicateSigs((prev) => {
+      const next = new Set(prev);
+      next.add(sig);
+      saveDismissedDuplicateSignatures(next);
+      return next;
+    });
+  };
+
+  const handleRestoreDismissedDuplicates = () => {
+    const empty = new Set<string>();
+    saveDismissedDuplicateSignatures(empty);
+    setDismissedDuplicateSigs(empty);
+  };
 
   // Chapel-scoped members (used for Spiritual/Education/Occupation stats so clicking a category filters the directory without hiding other categories)
   const chapelScopedMembers = useMemo(() => {
@@ -593,6 +719,11 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         if (normalizeMemberCategoryValue(m.occupation, 'occupation').key !== selectedOccupationKey) return false;
       }
 
+      // Duplicate members filter
+      if (showDuplicatesOnly && !duplicateReport.allDuplicateMemberIds.has(m.id)) {
+        return false;
+      }
+
       return true;
     });
   }, [
@@ -608,8 +739,20 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     selectedCourseFilter,
     selectedSectorFilter,
     selectedEducationKey,
-    selectedOccupationKey
+    selectedOccupationKey,
+    showDuplicatesOnly,
+    duplicateReport.allDuplicateMemberIds
   ]);
+
+  const sortedOrFilteredMembers = useMemo(() => {
+    if (!showDuplicatesOnly) return filteredMembers;
+    return [...filteredMembers].sort((a, b) =>
+      normalizeAmharicFuzzyDuplicateName(a.name).localeCompare(
+        normalizeAmharicFuzzyDuplicateName(b.name),
+        'am'
+      )
+    );
+  }, [filteredMembers, showDuplicatesOnly]);
 
   // Reset pagination when filters change
   React.useEffect(() => {
@@ -627,17 +770,18 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     selectedSectorFilter,
     selectedEducationKey,
     selectedOccupationKey,
+    showDuplicatesOnly,
     pageSize
   ]);
 
   // Paginated members for high-performance rendering of 5,300+ items
   const paginatedMembers = useMemo(() => {
-    if (pageSize === -1) return filteredMembers;
+    if (pageSize === -1) return sortedOrFilteredMembers;
     const start = (currentPage - 1) * pageSize;
-    return filteredMembers.slice(start, start + pageSize);
-  }, [filteredMembers, currentPage, pageSize]);
+    return sortedOrFilteredMembers.slice(start, start + pageSize);
+  }, [sortedOrFilteredMembers, currentPage, pageSize]);
 
-  const totalPages = pageSize === -1 ? 1 : Math.ceil(filteredMembers.length / pageSize) || 1;
+  const totalPages = pageSize === -1 ? 1 : Math.ceil(sortedOrFilteredMembers.length / pageSize) || 1;
 
   // Group filtered members by chapel
   const membersGroupedByChapel = useMemo(() => {
@@ -703,10 +847,12 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     });
 
     if (childrenToExtract.length === 0) {
-      alert('በቤተክርስቲያኒቱ አጠቃላይ መረጃ ቋት ውስጥ ከ0-14 ዕድሜ ውስጥ የሚገኙ ልጆች አልተገኙም!');
+      setActionErrorMsg('በቤተክርስቲያኒቱ አጠቃላይ መረጃ ቋት ውስጥ ከ0-14 ዕድሜ ውስጥ የሚገኙ ልጆች አልተገኙም!');
+      setTimeout(() => setActionErrorMsg(''), 7000);
       return;
     }
 
+    setActionErrorMsg('');
     onExtractChildrenToChildrenTab(childrenToExtract, 'append');
     setExtractedSuccessMsg(
       officialLoggedInChapel
@@ -716,27 +862,49 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
     setTimeout(() => setExtractedSuccessMsg(''), 6000);
   };
 
-  // High-Capacity Multi-Sheet Excel Upload Handler (Handles 5,300+ Rows Completely Across All Sheets with Family Phone Propagation)
+  const scopedChildrenCount = useMemo(() => {
+    if (!officialLoggedInChapel) return churchChildren.length;
+    return churchChildren.filter(
+      (c) => mapToOfficialChapel(c.chapel || '') === officialLoggedInChapel
+    ).length;
+  }, [churchChildren, officialLoggedInChapel]);
+
+  // High-Capacity Multi-Sheet Excel / CSV / JSON Upload Handler -> opens Reload & Refresh Preview Modal
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setActionErrorMsg('');
+    const lowerName = file.name.toLowerCase();
+    const isJsonFile = lowerName.endsWith('.json');
     const reader = new FileReader();
+
     reader.onload = (evt) => {
       try {
-        const buffer = evt.target?.result;
-        const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+        let parsed;
+        let sheetCount = 1;
 
-        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
-          alert('ፋይሉ ምንም ሺት (Sheet) አልያዘም!');
-          return;
+        if (isJsonFile) {
+          const text = String(evt.target?.result ?? '');
+          parsed = parseChurchMembersJsonFile(text, {
+            defaultChapelFallback: officialLoggedInChapel || undefined
+          });
+          sheetCount = Object.keys(parsed.sheetCounts || {}).length || 1;
+        } else {
+          const buffer = evt.target?.result;
+          const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            setActionErrorMsg('ፋይሉ ምንም ሺት (Sheet) አልያዘም!');
+            return;
+          }
+          sheetCount = workbook.SheetNames.length;
+          parsed = parseChurchWorkbookAllSheets(workbook, parseChildAge, {
+            refYear: excelBaselineYear || 2017,
+            ageMode: 'auto',
+            defaultChapelFallback: officialLoggedInChapel || undefined
+          });
         }
-
-        const parsed = parseChurchWorkbookAllSheets(workbook, parseChildAge, {
-          refYear: excelBaselineYear || 2017,
-          ageMode: 'auto',
-          defaultChapelFallback: officialLoggedInChapel || undefined
-        });
 
         const importedMembers = officialLoggedInChapel
           ? parsed.members.filter((m) => mapToOfficialChapel(m.chapel || '') === officialLoggedInChapel)
@@ -744,43 +912,95 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         const autoChildrenToExtract = officialLoggedInChapel
           ? parsed.children.filter((c) => mapToOfficialChapel(c.chapel || '') === officialLoggedInChapel)
           : parsed.children;
-        const sheetCounts = parsed.sheetCounts;
 
         if (importedMembers.length === 0) {
-          alert(
+          setActionErrorMsg(
             officialLoggedInChapel
-              ? `በፋይሉ ውስጥ ለ${officialLoggedInChapel} የሚሆን ምንም የአባላት መረጃ አልተገኘም!`
-              : 'በፋይሉ ውስጥ ምንም የመንፈሳዊ ቤተሰብ አባላት መረጃ አልተገኘም!'
+              ? `በ"${file.name}" ውስጥ ለ${officialLoggedInChapel} የሚሆን ምንም የአባላት መረጃ አልተገኘም!`
+              : `በ"${file.name}" ውስጥ ምንም የቤተክርስቲያን አባላት መረጃ አልተገኘም!`
           );
           return;
         }
 
-        // Save imported members to General Church Database (App.tsx scopes replace to loggedInChapel when active)
-        onBatchAddMembers(importedMembers, 'replace', excelBaselineYear);
-
-        // Automatically extract 0-14 children into Children Registries (deduplicating/updating existing)
-        if (autoChildrenToExtract.length > 0) {
-          onExtractChildrenToChildrenTab(autoChildrenToExtract, 'append');
-        }
-
-        const summaryBreakdown = Object.entries(sheetCounts)
-          .map(([sh, cnt]) => `${sh}: ${cnt}`)
-          .join(' | ');
-        const phoneFilledCount = importedMembers.filter((m) => Boolean(m.phone)).length;
-
-        setExtractedSuccessMsg(
-          officialLoggedInChapel
-            ? `✓ ለ${officialLoggedInChapel} የተሰበሰቡ ${importedMembers.length} አባላት (ስልክ ያላቸው፦ ${phoneFilledCount}) ወደ ቻፕሉ መረጃ ቋት ገብተዋል! በተጨማሪም ${autoChildrenToExtract.length} ልጆች (0-14 ዕድሜ) ወደ የልጆች ቋት ተልከዋል።`
-            : `✓ ከ${workbook.SheetNames.length} ሺቶች (ከ10ሩም ቻፕሎች) የተሰበሰቡ ${importedMembers.length} አባላት (ስልክ ያላቸው፦ ${phoneFilledCount}) ሙሉ በሙሉ ወደ ቤተክርስቲያኒቱ አጠቃላይ መረጃ ቋት ገብተዋል! [${summaryBreakdown}] በተጨማሪም ${autoChildrenToExtract.length} ልጆች (0-14 ዕድሜ) በቀጥታ ወደ የልጆች ቋት ተልከዋል።`
+        setPendingImportBatch({
+          fileName: file.name,
+          fileType: isJsonFile ? 'json' : 'excel',
+          sheetCount,
+          sheetCounts: parsed.sheetCounts || {},
+          members: importedMembers,
+          children: autoChildrenToExtract
+        });
+        setImportReloadMode(effectiveMembers.length > 0 ? 'refresh_merge' : 'replace');
+        setReplaceChildrenOnReload(false);
+      } catch {
+        setActionErrorMsg(
+          isJsonFile
+            ? 'የJSON ፋይሉን በማንበብ ላይ ስህተት አጋጥሟል! እባክዎን ትክክለኛ የአባላት መረጃ JSON ፋይል መሆኑን ያረጋግጡ።'
+            : 'የኤክሴል ፋይሉን በማንበብ ላይ ስህተት አጋጥሟል! እባክዎን ፋይሉ ትክክለኛ ኤክሴል (.xlsx/.xls/.csv) መሆኑን ያረጋግጡ።'
         );
-        setTimeout(() => setExtractedSuccessMsg(''), 10000);
-      } catch (err) {
-        alert('የኤክሴል ፋይሉን በማንበብ ላይ ስህተት አጋጥሟል! እባክዎን ፋይሉ ትክክለኛ ኤክሴል (.xlsx) መሆኑን ያረጋግጡ።');
       }
     };
 
-    reader.readAsArrayBuffer(file);
+    if (isJsonFile) {
+      reader.readAsText(file, 'utf-8');
+    } else {
+      reader.readAsArrayBuffer(file);
+    }
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleConfirmPendingImport = () => {
+    if (!pendingImportBatch) return;
+    const { fileName, sheetCount, sheetCounts, members, children } = pendingImportBatch;
+    const modeToUse = effectiveMembers.length === 0 ? 'replace' : importReloadMode;
+
+    onBatchAddMembers(members, modeToUse, excelBaselineYear);
+
+    if (children.length > 0) {
+      onExtractChildrenToChildrenTab(
+        children,
+        modeToUse === 'replace' && replaceChildrenOnReload ? 'replace' : 'append'
+      );
+    }
+
+    const summaryBreakdown = Object.entries(sheetCounts)
+      .map(([sh, cnt]) => `${sh}: ${cnt}`)
+      .join(' | ');
+    const phoneFilledCount = members.filter((m) => Boolean(m.phone)).length;
+
+    const actionVerb =
+      modeToUse === 'refresh_merge'
+        ? 'ከነባሩ ጋር ተዋህደው ታድሰዋል'
+        : 'የቀድሞውን ቋት በማጽዳት ሙሉ በሙሉ ታድሰው ተጭነዋል';
+
+    setExtractedSuccessMsg(
+      officialLoggedInChapel
+        ? `✓ ከ"${fileName}" ለ${officialLoggedInChapel} የተሰበሰቡ ${members.length} አባላት (ስልክ ያላቸው፦ ${phoneFilledCount}) ${actionVerb}! (${children.length} ከ0-14 ልጆችም ተልከዋል)`
+        : `✓ ከ"${fileName}" (${sheetCount} ሺቶች) የተሰበሰቡ ${members.length} አባላት (ስልክ ያላቸው፦ ${phoneFilledCount}) ${actionVerb}!${summaryBreakdown ? ` [${summaryBreakdown}]` : ''} በተጨማሪም ${children.length} ልጆች (0-14 ዕድሜ) ወደ የልጆች ቋት ተልከዋል።`
+    );
+    setPendingImportBatch(null);
+    setTimeout(() => setExtractedSuccessMsg(''), 10000);
+  };
+
+  const handleConfirmClearDatabase = (andPickNewFile = false) => {
+    const clearedCount = effectiveMembers.length;
+    onClearChurchMembers();
+    if (alsoClearChildrenOnReset && onClearChurchChildren) {
+      onClearChurchChildren();
+    }
+    setIsClearDbModalOpen(false);
+    setAlsoClearChildrenOnReset(false);
+    setCurrentPage(1);
+    setActionErrorMsg('');
+    setExtractedSuccessMsg(
+      officialLoggedInChapel
+        ? `✓ የ${officialLoggedInChapel} የቀድሞ መረጃ ቋት (${clearedCount} አባላት${alsoClearChildrenOnReset ? ' እና የ0-14 ልጆች' : ''}) በስኬት ጸድቷል! አሁን አዲስ ወይም የታደሰ ፋይል መጫን ይችላሉ።`
+        : `✓ የቀድሞ የቤተክርስቲያን መረጃ ቋት (${clearedCount} አባላት${alsoClearChildrenOnReset ? ' እና የ0-14 ልጆች' : ''}) በስኬት ጸድቷል! አሁን የታደሰ ፋይል እንደገና መጫን ይችላሉ።`
+    );
+    setTimeout(() => setExtractedSuccessMsg(''), 9000);
+    if (andPickNewFile) {
+      setTimeout(() => fileInputRef.current?.click(), 120);
+    }
   };
 
   // Export Church Database to Excel (including Baptism, Lord's Supper, Tithe, Education & Occupation breakdowns)
@@ -1556,7 +1776,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         <input
           type="file"
           ref={fileInputRef}
-          accept=".xlsx, .xls"
+          accept=".xlsx, .xls, .csv, .json"
           onChange={handleFileUpload}
           className="hidden"
         />
@@ -1582,14 +1802,18 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
               {
                 id: 'upload-excel',
                 label: officialLoggedInChapel
-                  ? `ኤክሴል ጫን (${officialLoggedInChapel})`
-                  : 'ኤክሴል ጫን (10 ቻፕል)',
-                icon: Upload,
+                  ? effectiveMembers.length > 0
+                    ? `ፋይል አድስ / ጫን (${officialLoggedInChapel})`
+                    : `ኤክሴል / JSON ጫን (${officialLoggedInChapel})`
+                  : effectiveMembers.length > 0
+                  ? 'ፋይል አድስና ጫን'
+                  : 'ኤክሴል / JSON ጫን (10 ቻፕል)',
+                icon: effectiveMembers.length > 0 ? RefreshCw : Upload,
                 onClick: () => fileInputRef.current?.click(),
                 buttonClass: 'bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold border border-emerald-400/40',
                 title: officialLoggedInChapel
-                  ? `የ${officialLoggedInChapel}ን ኤክሴል ፋይል ጫን`
-                  : 'የ10ሩንም ቻፕል ሺቶች የያዘ ኤክሴል ፋይል ጫን (5,300+ አባላት)'
+                  ? `የ${officialLoggedInChapel}ን የነበረ ኤክሴል ወይም JSON ፋይል በማደስ እንደገና መጫኛ`
+                  : 'የ10ሩንም ቻፕል ኤክሴል (.xlsx/.xls/.csv) ወይም JSON ፋይል በማደስ እንደገና መጫኛ'
               },
               {
                 id: 'export-excel',
@@ -1597,10 +1821,46 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                 icon: Download,
                 onClick: handleExportExcel,
                 buttonClass: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
-              }
+              },
+              ...(effectiveMembers.length > 0
+                ? [
+                    {
+                      id: 'clear-database',
+                      label: 'የቀድሞውን አጽዳ',
+                      icon: Trash2,
+                      onClick: () => {
+                        setAlsoClearChildrenOnReset(false);
+                        setIsClearDbModalOpen(true);
+                      },
+                      buttonClass: 'bg-rose-900/80 hover:bg-rose-700 text-rose-100 border border-rose-500/40',
+                      title: 'የቀድሞውን የቤተክርስቲያን መረጃ ቋት ማጽጃ'
+                    }
+                  ]
+                : [])
             ];
 
             const menuItems: ActionMenuItem[] = [
+              {
+                id: 'reload-refresh-file',
+                label: 'የነበረውን ፋይል በማደስ ጫን (Excel/JSON)',
+                icon: RefreshCw,
+                onClick: () => fileInputRef.current?.click(),
+                title: 'የነበረውን ወይም የታደሰውን የኤክሴል / JSON ፋይል በማዋሐድ ወይም በመተካት እንደገና ይጫናል'
+              },
+              ...(effectiveMembers.length > 0
+                ? [
+                    {
+                      id: 'clear-database-menu',
+                      label: 'የቀድሞ መረጃ ቋት አጽዳ (Reset)',
+                      icon: Trash2,
+                      onClick: () => {
+                        setAlsoClearChildrenOnReset(false);
+                        setIsClearDbModalOpen(true);
+                      },
+                      title: 'የቀድሞውን መረጃ ቋት ባክአፕ አውርዶ በጥንቃቄ ማጽጃ'
+                    }
+                  ]
+                : []),
               ...(currentUserRole === 'admin' && onBulkIncrementAges && !officialLoggedInChapel
                 ? [
                     {
@@ -1618,6 +1878,22 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                 icon: Sparkles,
                 onClick: handleExtractChildren,
                 title: 'ከ0-14 ዕድሜ ልጆችን ለይተህ ወደ የልጆች ቋትና ወደ ቻፕሎች ቋት አስገባ'
+              },
+              {
+                id: 'duplicate-checker',
+                label: 'የተደራረበ አባል መለያ',
+                icon: GitMerge,
+                badge: duplicateReport.totalGroups > 0 ? duplicateReport.totalGroups : undefined,
+                onClick: () => setIsDuplicatesModalOpen(true),
+                title: 'በሲስተሙ ውስጥ የተደራረቡ የቤተክርስቲያን አባላት ካሉ ለይቶ ያወጣል'
+              },
+              {
+                id: 'head-household-conflicts',
+                label: 'በሌላ ቤት የተመዘገቡ አባወራዎች',
+                icon: AlertTriangle,
+                badge: headConflictReport.totalCount > 0 ? headConflictReport.totalCount : undefined,
+                onClick: () => setIsHeadConflictsModalOpen(true),
+                title: 'በራሱ አባወራ ሆኖ በሌላ አባወራ ቤት ውስጥ የተመዘገበ ሰው ካለ ለይቶ ያስተካክላል'
               },
               {
                 id: 'name-compare',
@@ -1651,10 +1927,37 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           })()}
         </div>
 
+        {actionErrorMsg && (
+          <div className="mt-4 p-3.5 bg-rose-950/90 border border-rose-500/70 text-rose-100 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 shadow-md">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle className="w-5 h-5 text-rose-300 shrink-0" />
+              <span className="leading-relaxed">{actionErrorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionErrorMsg('')}
+              className="p-1 rounded-lg hover:bg-rose-800/70 text-rose-200 cursor-pointer shrink-0"
+              aria-label="ዝጋ"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {extractedSuccessMsg && (
-          <div className="mt-4 p-3.5 bg-emerald-900/90 border border-emerald-500 text-emerald-100 rounded-xl text-xs font-bold flex items-center gap-2.5 shadow-md">
-            <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
-            <span className="leading-relaxed">{extractedSuccessMsg}</span>
+          <div className="mt-4 p-3.5 bg-emerald-900/90 border border-emerald-500 text-emerald-100 rounded-xl text-xs font-bold flex items-center justify-between gap-2.5 shadow-md">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
+              <span className="leading-relaxed">{extractedSuccessMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExtractedSuccessMsg('')}
+              className="p-1 rounded-lg hover:bg-emerald-800/70 text-emerald-200 cursor-pointer shrink-0"
+              aria-label="ዝጋ"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
       </div>
@@ -2200,6 +2503,36 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
             </strong>
           </span>
           <div className="flex items-center gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsDuplicatesModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                duplicateReport.totalGroups > 0
+                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+              title="በሲስተሙ ውስጥ የተደራረቡ የቤተክርስቲያን አባላት ካሉ ለይቶ ያወጣል"
+            >
+              <GitMerge className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              <span className="tabular-nums">
+                የተደራረቡ አባላትን አውጣ ({duplicateReport.totalGroups})
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsHeadConflictsModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                headConflictReport.totalCount > 0
+                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-300'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+              title="በራሱ አባወራ ሆኖ በሌላ አባወራ ቤት ውስጥ የተመዘገበ ሰው ካለ ለይቶ ያስተካክላል"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+              <span className="tabular-nums">
+                በሌላ ቤት የተመዘገቡ አባወራዎች ({headConflictReport.totalCount})
+              </span>
+            </button>
             <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-xl p-0.5" title="ስሞችን ያለ ትርጉም በቀጥታ ወደ እንግሊዝኛ መቀየሪያ">
               <Languages className="w-3.5 h-3.5 text-indigo-700 ml-1.5" />
               <button
@@ -2240,7 +2573,8 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
               selectedCourseFilter !== 'all' ||
               selectedSectorFilter !== 'all' ||
               selectedEducationKey !== 'all' ||
-              selectedOccupationKey !== 'all') && (
+              selectedOccupationKey !== 'all' ||
+              showDuplicatesOnly) && (
               <button
                 type="button"
                 onClick={() => {
@@ -2258,6 +2592,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                   setSelectedSectorFilter('all');
                   setSelectedEducationKey('all');
                   setSelectedOccupationKey('all');
+                  setShowDuplicatesOnly(false);
                 }}
                 className="text-rose-600 hover:text-rose-800 hover:underline font-bold cursor-pointer"
               >
@@ -2266,6 +2601,124 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
             )}
           </div>
         </div>
+
+        {/* Sunday School Cross-Reference Summary Strip (no auto-creation of new members) */}
+        <div className="pt-2.5 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-xl border border-slate-200 tabular-nums">
+              <GraduationCap className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+              <span>በቋቱ ያሉ 0–14 ልጆች፦ {sundaySchoolCrossStats.childrenTotal.toLocaleString('am-ET')}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setSundaySchoolFilter(sundaySchoolFilter === 'enrolled' ? 'all' : 'enrolled')
+              }
+              className={`inline-flex items-center gap-1.5 font-bold px-2.5 py-1 rounded-xl border transition cursor-pointer tabular-nums ${
+                sundaySchoolFilter === 'enrolled'
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
+              }`}
+              title="በሰንበት ት/ቤት እየተማሩ ያሉትን ብቻ አሳይ"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                ሰንበት ት/ቤት የሚማሩ፦ {sundaySchoolCrossStats.childrenEnrolled.toLocaleString('am-ET')} ({sundaySchoolCrossStats.enrolledPercent}%)
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setSundaySchoolFilter(
+                  sundaySchoolFilter === 'not_enrolled_children' ? 'all' : 'not_enrolled_children'
+                )
+              }
+              className={`inline-flex items-center gap-1.5 font-bold px-2.5 py-1 rounded-xl border transition cursor-pointer tabular-nums ${
+                sundaySchoolFilter === 'not_enrolled_children'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-200'
+              }`}
+              title="ሰንበት ት/ቤት ያልተገኙ (0–14) ልጆችን ብቻ አሳይ"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                የማይማሩ (0–14)፦ {sundaySchoolCrossStats.childrenNotEnrolled.toLocaleString('am-ET')}
+              </span>
+            </button>
+            {sundaySchoolCrossStats.totalMatchedAllAges > sundaySchoolCrossStats.childrenEnrolled && (
+              <span className="text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-1 rounded-xl border border-indigo-200 tabular-nums">
+                ከሁሉም ዕድሜ የተመሳሰሉ፦ {sundaySchoolCrossStats.totalMatchedAllAges.toLocaleString('am-ET')}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] text-slate-500">
+              የሰንበት ተማሪዎች ({sundaySchoolCrossStats.totalStudentsInYear.toLocaleString('am-ET')}) በልጆች አገልግሎት ብቻ ተቀምጠው የሰንበት ክፍላቸውን በቋቱ ላይ ያያይዛሉ።
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsNameCompareModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-[11px] font-bold transition cursor-pointer shrink-0"
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-amber-300" />
+              <span>ከሰንበት ት/ቤት ጋር አስተያይ</span>
+            </button>
+          </div>
+        </div>
+
+        {duplicateReport.totalGroups > 0 && (
+          <div className="pt-2.5 border-t border-amber-200/80 bg-amber-50/70 -mx-4 px-4 -mb-4 pb-3 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="text-amber-950 font-semibold leading-relaxed">
+              <strong className="font-extrabold">የተደራረበ መረጃ ማስጠንቀቂያ፦</strong>{' '}
+              <span className="tabular-nums">
+                {duplicateReport.totalGroups.toLocaleString('am-ET')} የተደራረቡ ቡድኖች ({duplicateReport.extraRecordsCount.toLocaleString('am-ET')} ትርፍ መዝገቦች)
+              </span>{' '}
+              ተገኝተዋል።
+            </div>
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowDuplicatesOnly((prev) => !prev)}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  showDuplicatesOnly
+                    ? 'bg-amber-700 text-white border-amber-700'
+                    : 'bg-white text-amber-950 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                {showDuplicatesOnly
+                  ? '✓ የተደራረቡ ብቻ እየታዩ ነው'
+                  : `በሰንጠረዥ ውስጥ ለይ (${duplicateReport.allDuplicateMemberIds.size})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsDuplicatesModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                <GitMerge className="w-3.5 h-3.5" />
+                <span>ለይተህ አውጣና አዋህድ</span>
+              </button>
+            </div>
+          </div>
+        )}
+        {headConflictReport.totalCount > 0 && (
+          <div className="pt-2.5 border-t border-rose-200/80 bg-rose-50/70 -mx-4 px-4 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="text-rose-950 font-semibold leading-relaxed">
+              <strong className="font-extrabold">የአባወራ መደራረብ ማስጠንቀቂያ፦</strong>{' '}
+              <span className="tabular-nums">
+                {headConflictReport.totalCount.toLocaleString('am-ET')} በራሳቸው አባወራ ሆነው በሌላ አባወራ ቤት ውስጥ የተመዘገቡ
+              </span>{' '}
+              ተገኝተዋል።
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsHeadConflictsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>ለይተህ አስተካክል ({headConflictReport.totalCount})</span>
+            </button>
+          </div>
+        )}
         {(selectedSpiritualFilter !== 'all' ||
           selectedEducationKey !== 'all' ||
           selectedOccupationKey !== 'all' ||
@@ -2408,6 +2861,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                         <th className="py-2.5 px-3 min-w-[165px]">የወንጌል አገልግሎት ሁኔታ</th>
                         <th className="py-2.5 px-3 min-w-[165px]">የሚማረው መንፈሳዊ ትምህርት</th>
                         <th className="py-2.5 px-3 min-w-[140px]">ጥምቀት / እራት / አስራት</th>
+                        <th className="py-2.5 px-3 min-w-[145px]">የሰንበት ት/ቤት ሁኔታ</th>
                         <th className="py-2.5 px-3 min-w-[130px]">የወላጅ/አሳዳጊ ስም</th>
                         <th className="py-2.5 px-3 min-w-[130px]">የወላጅ/አባል ስልክ</th>
                         <th className="py-2.5 px-3 text-center w-28">እርምጃዎች</th>
@@ -2416,7 +2870,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {chMembers.length === 0 ? (
                         <tr>
-                          <td colSpan={14} className="py-6 text-center text-slate-400 font-medium">
+                          <td colSpan={15} className="py-6 text-center text-slate-400 font-medium">
                             በዚህ ቻፕል እስካሁን የተመዘገበ አባል የለም።
                           </td>
                         </tr>
@@ -2604,6 +3058,24 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
                                     አስራት{m.paysTithe === true ? '✓' : m.paysTithe === false ? '✗' : '?'}
                                   </button>
                                 </div>
+                              </td>
+                              <td className="py-2 px-3">
+                                {m.isEnrolled ? (
+                                  <span
+                                    className="inline-flex items-center gap-1 font-bold text-[10px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200"
+                                    title={`በስም/በኮድ ተገናኝቷል (${m.matchLabel || ''})`}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                    <span>ይማራል ({m.enrolledClass})</span>
+                                  </span>
+                                ) : isChild ? (
+                                  <span className="inline-flex items-center gap-1 font-bold text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
+                                    <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                    <span>አይማርም</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 text-[11px]">-</span>
+                                )}
                               </td>
                               <td className="py-2 px-3 text-slate-700">
                                 {m.parentName ? (
@@ -3815,7 +4287,7 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
         </div>
       )}
 
-      {/* Name Cross-Reference Modal (Pure Name-Matching with Sunday School, Regardless of Age Differences) */}
+      {/* Name Cross-Reference Modal (Pure Name/Code Matching with Sunday School, Regardless of Age Differences) */}
       <NameCrossReferenceModal
         isOpen={isNameCompareModalOpen}
         onClose={() => setIsNameCompareModalOpen(false)}
@@ -3824,11 +4296,12 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
             ? `${officialLoggedInChapel} እና የሰንበት ትምህርት ቤት የስም ማስተያያ ሰንጠረዥ`
             : 'አጠቃላይ የቤተክርስቲያን መዝገብ እና የሰንበት ትምህርት ቤት የስም ማስተያያ ሰንጠረዥ'
         }
-        sourceLabel={officialLoggedInChapel ? `${officialLoggedInChapel} መዝገብ` : 'የቤተክርስቲያን አጠቃላይ መዝገብ (5,300+ አባላት)'}
+        sourceLabel={officialLoggedInChapel ? `${officialLoggedInChapel} መዝገብ` : 'የቤተክርስቲያን አጠቃላይ መዝገብ'}
         churchItems={effectiveMembers}
         studentsByClass={studentsByClass}
         classList={classList}
         chapelList={chapelStats.chapels}
+        defaultAgeScope="children_0_14"
       />
 
       {currentUserRole === 'admin' && onBulkIncrementAges && (
@@ -3850,6 +4323,418 @@ export const ChurchMasterTab: React.FC<ChurchMasterTabProps> = ({
           onClose={() => setSelectedProfileMemberId(null)}
           onEditMember={(memberToEdit) => handleOpenEditModal(memberToEdit)}
         />
+      )}
+
+      <DuplicateChurchMembersModal
+        isOpen={isDuplicatesModalOpen}
+        onClose={() => setIsDuplicatesModalOpen(false)}
+        members={effectiveMembers}
+        scopedChapel={officialLoggedInChapel}
+        dismissedSignatures={dismissedDuplicateSigs}
+        onDismissGroup={handleDismissDuplicateGroup}
+        onRestoreDismissed={handleRestoreDismissedDuplicates}
+        onResolveDuplicates={onResolveDuplicateMembers}
+        onDeleteSingleMember={(id) => onDeleteMember(id)}
+        onEditMember={(memberToEdit) => {
+          setIsDuplicatesModalOpen(false);
+          handleOpenEditModal(memberToEdit);
+        }}
+        onViewMemberProfile={(memberId) => setSelectedProfileMemberId(memberId)}
+        headConflictCount={headConflictReport.totalCount}
+        onOpenHeadConflicts={() => {
+          setIsDuplicatesModalOpen(false);
+          setIsHeadConflictsModalOpen(true);
+        }}
+      />
+
+      <HeadHouseholdConflictsModal
+        isOpen={isHeadConflictsModalOpen}
+        onClose={() => setIsHeadConflictsModalOpen(false)}
+        churchMembers={effectiveMembers}
+        churchChildren={churchChildren}
+        currentYearNum={parseInt(currentYear, 10) || 2019}
+        scopedChapel={officialLoggedInChapel}
+        dismissedSignatures={dismissedHeadConflictSigs}
+        onDismissConflict={(sig) => {
+          setDismissedHeadConflictSigs((prev) => {
+            const next = new Set(prev);
+            next.add(sig);
+            saveDismissedHeadConflictSignatures(next);
+            return next;
+          });
+        }}
+        onRestoreDismissed={() => {
+          const empty = new Set<string>();
+          saveDismissedHeadConflictSignatures(empty);
+          setDismissedHeadConflictSigs(empty);
+        }}
+        onResolveDuplicates={onResolveDuplicateMembers}
+        onUpdateMember={onUpdateMember}
+        onDeleteSingleMember={(id) => onDeleteMember(id)}
+      />
+
+      {/* Safe Clear Previous Database Confirmation Modal */}
+      {isClearDbModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-church-db-title"
+        >
+          <div className="bg-white w-full max-w-lg rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-rose-50/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-700 shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 id="clear-church-db-title" className="text-sm font-extrabold text-slate-900 truncate">
+                    የቀድሞ የቤተክርስቲያን መረጃ ቋት ማጽጃ
+                  </h3>
+                  <p className="text-[11px] text-slate-600 truncate">
+                    {officialLoggedInChapel
+                      ? `የ${officialLoggedInChapel} መዝገብ ብቻ ይጸዳል`
+                      : 'የ10ሩም ቻፕሎች አጠቃላይ መረጃ ቋት ይጸዳል'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsClearDbModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer shrink-0"
+                aria-label="ዝጋ"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3.5 space-y-1.5">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="text-xs text-slate-800 space-y-1">
+                    <p className="font-extrabold text-rose-900">
+                      {officialLoggedInChapel
+                        ? `በ${officialLoggedInChapel} ውስጥ ያሉ ${effectiveMembers.length.toLocaleString()} አባላት ሙሉ በሙሉ ይሰረዛሉ።`
+                        : `በቤተክርስቲያኒቱ ቋት ውስጥ ያሉ ${effectiveMembers.length.toLocaleString()} አባላት ሙሉ በሙሉ ይሰረዛሉ።`}
+                    </p>
+                    <p className="text-slate-600 leading-relaxed">
+                      አዲስ ወይም የታደሰ የኤክሴል/JSON ፋይል ከመጫንዎ በፊት የቀድሞውን ቋት ባዶ ማድረግ ይችላሉ። ከማጽዳትዎ በፊት የኤክሴል ባክአፕ ማውረድ ይመከራል።
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                  <div className="text-[11px] text-slate-500 font-semibold">የሚጸዱ አባላት</div>
+                  <div className="text-lg font-black text-slate-900 tabular-nums mt-0.5">
+                    {effectiveMembers.length.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                  <div className="text-[11px] text-slate-500 font-semibold">የ0–14 ልጆች ቋት</div>
+                  <div className="text-lg font-black text-slate-900 tabular-nums mt-0.5">
+                    {scopedChildrenCount.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              {onClearChurchChildren && scopedChildrenCount > 0 && (
+                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-xs text-slate-800 hover:bg-slate-50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={alsoClearChildrenOnReset}
+                    onChange={(e) => setAlsoClearChildrenOnReset(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                  />
+                  <span>
+                    <span className="font-bold block">
+                      የ0–14 ዕድሜ ልጆች ቋትንም (<span className="tabular-nums">{scopedChildrenCount.toLocaleString()}</span> ልጆች) አብሮ አጽዳ
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      ካልተመረጠ የልጆች ቋት ነባር መረጃ እንደተጠበቀ ይቆያል።
+                    </span>
+                  </span>
+                </label>
+              )}
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  ከመሰረዝዎ በፊት ነባሩን መረጃ ያስቀምጡ፦
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ባክአፕ አውርድ</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsClearDbModalOpen(false)}
+                className="px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200/70 rounded-xl cursor-pointer whitespace-nowrap"
+              >
+                ሰርዝ
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmClearDatabase(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-xl cursor-pointer whitespace-nowrap"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>አጽድቶ አዲስ ፋይል ጫን</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmClearDatabase(false)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>አረጋግጥና አጽዳ</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Refresh & Reload File Confirmation Modal (Excel / CSV / JSON) */}
+      {pendingImportBatch && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reload-church-file-title"
+        >
+          <div className="bg-white w-full max-w-2xl rounded-2xl border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 id="reload-church-file-title" className="text-sm font-extrabold text-slate-900 truncate">
+                    የቤተክርስቲያን መረጃ ቋት ፋይል ማደሻና መጫኛ
+                  </h3>
+                  <p className="text-[11px] text-slate-600 truncate">
+                    ፋይል፦ {pendingImportBatch.fileName} ({pendingImportBatch.fileType === 'json' ? 'JSON' : 'Excel / CSV'})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingImportBatch(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer shrink-0"
+                aria-label="ዝጋ"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <div className="text-[11px] text-slate-500 font-semibold">በፋይሉ የተገኙ አባላት</div>
+                  <div className="text-lg font-black text-emerald-700 tabular-nums mt-0.5">
+                    {pendingImportBatch.members.length.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <div className="text-[11px] text-slate-500 font-semibold">0–14 ዕድሜ ልጆች</div>
+                  <div className="text-lg font-black text-blue-900 tabular-nums mt-0.5">
+                    {pendingImportBatch.children.length.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <div className="text-[11px] text-slate-500 font-semibold">ስልክ የተሞላላቸው</div>
+                  <div className="text-lg font-black text-slate-900 tabular-nums mt-0.5">
+                    {pendingImportBatch.members.filter((m) => Boolean(m.phone)).length.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                  <div className="text-[11px] text-slate-500 font-semibold">አሁን በቋት ያሉ</div>
+                  <div className="text-lg font-black text-slate-700 tabular-nums mt-0.5">
+                    {effectiveMembers.length.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              {Object.keys(pendingImportBatch.sheetCounts).length > 0 && (
+                <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/50">
+                  <div className="text-[11px] font-bold text-slate-600 mb-1.5">
+                    በፋይሉ ውስጥ የተነበቡ ሺቶች / ቻፕሎች፦
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-700">
+                    {Object.entries(pendingImportBatch.sheetCounts).map(([shName, cnt]) => (
+                      <span key={shName} className="inline-flex items-center gap-1">
+                        <span className="font-semibold">{shName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-black tabular-nums text-slate-900">{cnt}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {!officialLoggedInChapel && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs">
+                  <span className="font-bold text-slate-700">የፋይሉ መነሻ ዓመት (ዕድሜ ማስተካከያ)፦</span>
+                  <select
+                    value={excelBaselineYear}
+                    onChange={(e) => setExcelBaselineYear(Number(e.target.value))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none cursor-pointer"
+                  >
+                    <option value={2017}>2017 ዓ/ም</option>
+                    <option value={2018}>2018 ዓ/ም</option>
+                    <option value={2019}>2019 ዓ/ም</option>
+                  </select>
+                </div>
+              )}
+
+              {effectiveMembers.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-extrabold text-slate-800">
+                    ፋይሉ እንዴት ይጫን? (አማራጭ ይምረጡ)፦
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setImportReloadMode('refresh_merge')}
+                    className={`w-full text-left rounded-xl border p-3.5 transition cursor-pointer ${
+                      importReloadMode === 'refresh_merge'
+                        ? 'border-blue-600 bg-blue-50/70'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                        <RefreshCw className="w-4 h-4 text-blue-700 shrink-0" />
+                        <span>ነባሩን ሳያጠፋ አዋህድና አድስ (Smart Refresh)</span>
+                      </span>
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          importReloadMode === 'refresh_merge'
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {importReloadMode === 'refresh_merge' && <Check className="w-3 h-3" />}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      በመለያ ኮድ ወይም በስም የሚገናኙ ነባር አባላት መረጃቸውን በዚህ ፋይል ያድሳሉ (የአባላት ፎቶ እና የዘርፍ ግንኙነቶች ይጠበቃሉ)፤ በፋይሉ ውስጥ ያሉ አዲስ አባላት ብቻ ይጨመራሉ።
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setImportReloadMode('replace')}
+                    className={`w-full text-left rounded-xl border p-3.5 transition cursor-pointer ${
+                      importReloadMode === 'replace'
+                        ? 'border-rose-600 bg-rose-50/60'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+                        <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                        <span>የቀድሞውን አጽድቶ በዚህ ፋይል ሙሉ በሙሉ ተካ (Clear & Reload)</span>
+                      </span>
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          importReloadMode === 'replace'
+                            ? 'border-rose-600 bg-rose-600 text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {importReloadMode === 'replace' && <Check className="w-3 h-3" />}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      {officialLoggedInChapel
+                        ? `የ${officialLoggedInChapel} የቀድሞ አባላት (${effectiveMembers.length.toLocaleString()}) ጸድተው በዚህ ፋይል ሙሉ በሙሉ ይተካሉ። ሌሎች ቻፕሎች አይነኩም።`
+                        : `የቀድሞው ቋት (${effectiveMembers.length.toLocaleString()} አባላት) ጸድቶ በዚህ ፋይል ሙሉ በሙሉ በአዲስ መልክ ይተካል።`}
+                    </p>
+                  </button>
+
+                  {importReloadMode === 'replace' && pendingImportBatch.children.length > 0 && (
+                    <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-xs text-slate-800 hover:bg-slate-50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={replaceChildrenOnReload}
+                        onChange={(e) => setReplaceChildrenOnReload(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                      />
+                      <span>
+                        <span className="font-bold block">
+                          የ0–14 ዕድሜ ልጆች ቋትንም ከቀድሞው አጽድቶ በፋይሉ ልጆች ({pendingImportBatch.children.length.toLocaleString()}) ተካ
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          ካልተመረጠ የፋይሉ ልጆች ከነባሩ የልጆች ቋት ጋር ይዋሐዳሉ።
+                        </span>
+                      </span>
+                    </label>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-slate-700">
+                      ከመቀየርዎ በፊት የነበረውን ባክአፕ ማውረድ ይፈልጋሉ?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleExportExcel}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>ነባሩን አውርድ</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingImportBatch(null);
+                  setTimeout(() => fileInputRef.current?.click(), 80);
+                }}
+                className="px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200/70 rounded-xl cursor-pointer whitespace-nowrap"
+              >
+                ሌላ ፋይል ምረጥ
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingImportBatch(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200/70 rounded-xl cursor-pointer whitespace-nowrap"
+                >
+                  ሰርዝ
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPendingImport}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs cursor-pointer whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {effectiveMembers.length === 0
+                      ? `ፋይሉን ጫን (${pendingImportBatch.members.length.toLocaleString()})`
+                      : importReloadMode === 'refresh_merge'
+                      ? `አዋህድና አድስ (${pendingImportBatch.members.length.toLocaleString()})`
+                      : `አጽድቶ በአዲሱ ጫን (${pendingImportBatch.members.length.toLocaleString()})`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -2741,7 +2741,7 @@ export function createApiApp(): express.Express {
       }
 
       const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => controller.abort(), 30_000);
+      const timeoutHandle = setTimeout(() => controller.abort(), 55_000);
 
       try {
         const hasBody =

@@ -14,7 +14,8 @@ import {
   CheckCheck,
   FileText,
   Target,
-  ArrowUpRight
+  ArrowUpRight,
+  MousePointerClick
 } from 'lucide-react';
 import { OrgUnitId, Role } from '../types';
 import { useLanguage } from '../context/LanguageContext';
@@ -23,6 +24,7 @@ import { formatDualDateTimeText } from '../utils/ethiopianDate';
 import { ChurchLogoBadge } from './ChurchLogoBadge';
 import { TextWeightControl } from './TextWeightControl';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useHoverInfoReader } from './HoverInfoReader';
 import type { AppNotificationCategory, AppNotificationItem } from '../utils/notificationsFeed';
 
 interface HeaderProps {
@@ -59,6 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
   onMarkAllNotificationsRead
 }) => {
   const { lang, setLang, t, unitName, chapelLabel } = useLanguage();
+  const { enabled: hoverReaderEnabled, toggleEnabled: toggleHoverReader } = useHoverInfoReader();
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifFilter, setNotifFilter] = useState<'all' | AppNotificationCategory>('all');
@@ -253,6 +256,28 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             <TextWeightControl variant="header" />
+
+            <button
+              type="button"
+              onClick={toggleHoverReader}
+              aria-pressed={hoverReaderEnabled}
+              data-hover-info={t(
+                'ከርሰሩ በሚዞርበት ቦታ ሁሉ የእያንዳንዱን መረጃ፣ አዝራር እና ሠንጠረዥ ዝርዝር ማስነበቢያ መቆጣጠሪያ።',
+                'Toggle the global cursor hover information reader for buttons, tables, and form fields.'
+              )}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 border ${
+                hoverReaderEnabled
+                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50 hover:bg-cyan-500/30'
+                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+              }`}
+            >
+              <MousePointerClick className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {hoverReaderEnabled
+                  ? t('መረጃ አንባቢ: ክፍት', 'Reader: ON')
+                  : t('መረጃ አንባቢ: ዝግ', 'Reader: OFF')}
+              </span>
+            </button>
 
             <PWAInstallButton variant="header" />
 

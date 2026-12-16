@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { ChurchChild, ChurchMember } from '../types';
+import { ChurchChild, ChurchMember, EvangelismMemberStatus } from '../types';
 import { DEFAULT_CHAPELS } from '../constants/initialData';
 import { generateUniqueId } from './idGenerator';
 import { assignSequentialCodesAndSortMembers } from './memberCodeGenerator';
@@ -387,6 +387,10 @@ export interface DetectedSheetColumns {
   baptizedIdx: number;
   lordsSupperIdx: number;
   titheIdx: number;
+  serviceRolesIdx: number;
+  evangelismStatusIdx: number;
+  spiritualCoursesIdx: number;
+  sheetNameIdx: number;
 }
 
 export const detectChurchSheetColumns = (
@@ -448,6 +452,10 @@ export const detectChurchSheetColumns = (
   let baptizedIdx = -1;
   let lordsSupperIdx = -1;
   let titheIdx = -1;
+  let serviceRolesIdx = -1;
+  let evangelismStatusIdx = -1;
+  let spiritualCoursesIdx = -1;
+  let sheetNameIdx = -1;
 
   const headerRow = headerIdx >= 0 ? rawRows[headerIdx] || [] : [];
   const maxCols = rawRows.reduce((m, r) => Math.max(m, Array.isArray(r) ? r.length : 0), headerRow.length);
@@ -501,12 +509,35 @@ export const detectChurchSheetColumns = (
       if (ageIdx === -1) ageIdx = idx;
     }
 
-    if (str.includes('ትምህርት') || str.includes('education') || str.includes('ደረጃ') || str.includes('grade') || str.includes('የት/ደረጃ')) {
+    if (
+      (str.includes('መንፈሳዊትምህርት') || str.includes('spiritualcourse')) &&
+      !str.includes('ደረጃ')
+    ) {
+      if (spiritualCoursesIdx === -1) spiritualCoursesIdx = idx;
+    }
+
+    if (
+      (str.includes('ትምህርት') || str.includes('education') || str.includes('ደረጃ') || str.includes('grade') || str.includes('የት/ደረጃ')) &&
+      !str.includes('መንፈሳዊ') &&
+      !str.includes('spiritualcourse')
+    ) {
       if (educationIdx === -1) educationIdx = idx;
     }
 
     if (str.includes('ስራ') || str.includes('occupation') || str.includes('ሙያ') || str.includes('job') || str.includes('profession')) {
       if (occupationIdx === -1) occupationIdx = idx;
+    }
+
+    if (str.includes('የአገልግሎትድርሻ') || str.includes('servicerole')) {
+      if (serviceRolesIdx === -1) serviceRolesIdx = idx;
+    }
+
+    if (str.includes('የወንጌልአገልግሎት') || str.includes('evangelismstatus')) {
+      if (evangelismStatusIdx === -1) evangelismStatusIdx = idx;
+    }
+
+    if (str.includes('የኤክሴልሺት') || str === 'sheetname') {
+      if (sheetNameIdx === -1) sheetNameIdx = idx;
     }
 
     if (
@@ -526,8 +557,10 @@ export const detectChurchSheetColumns = (
     }
 
     if (
-      str.includes('ዝምድና') || str.includes('ግንኙነት') || str.includes('ድርሻ') ||
-      str.includes('relation') || str.includes('role') || str.includes('familyrole')
+      (str.includes('ዝምድና') || str.includes('ግንኙነት') || str.includes('ድርሻ') ||
+       str.includes('relation') || str.includes('role') || str.includes('familyrole')) &&
+      !str.includes('የአገልግሎት') &&
+      !str.includes('servicerole')
     ) {
       if (relationIdx === -1) relationIdx = idx;
     }
@@ -675,8 +708,53 @@ export const detectChurchSheetColumns = (
     residenceIdx: residenceIdxs.length > 0 ? residenceIdxs[0] : -1,
     baptizedIdx,
     lordsSupperIdx,
-    titheIdx
+    titheIdx,
+    serviceRolesIdx,
+    evangelismStatusIdx,
+    spiritualCoursesIdx,
+    sheetNameIdx
   };
+};
+
+const cleanDashCell = (raw: unknown): string | undefined => {
+  if (raw === undefined || raw === null) return undefined;
+  const s = String(raw).trim();
+  if (!s || s === '-' || s === '—' || s === '--' || s === '_') return undefined;
+  return s;
+};
+
+const parseDelimitedAmharicList = (raw: unknown): string[] | undefined => {
+  const clean = cleanDashCell(raw);
+  if (!clean) return undefined;
+  const parts = clean
+    .split(/[፣,;]+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0 && item !== '-' && item !== '—');
+  return parts.length > 0 ? Array.from(new Set(parts)) : undefined;
+};
+
+const parseEvangelismStatusCell = (raw: unknown): EvangelismMemberStatus | undefined => {
+  const clean = cleanDashCell(raw);
+  if (!clean) return undefined;
+  const s = normalizeAmharicSearchText(clean);
+  if (s === 'paying' || s.includes('የሚከፍል') || s.includes('እየከፈለ')) return 'paying';
+  if (s === 'unpaid' || s.includes('የማይከፍል') || s === 'ንቁ') return 'unpaid';
+  if (s === 'discontinued' || s.includes('ያቋረጠ') || s.includes('አቋርጧል')) return 'discontinued';
+  if (s === 'not member' || s === 'not_member' || s.includes('አባል ያልሆነ') || s.includes('ያልተሳተፈ')) {
+    return 'not_member';
+  }
+  return undefined;
+};
+
+const isExportSummarySheetName = (sheetName: string): boolean => {
+  const norm = normalizeExcelHeader(sheetName).replace(/[_\-\s]+/g, '');
+  return (
+    norm === 'በየቻፕሉወንጌልሁኔታ' ||
+    norm === 'ጥምቀትእራትአስራት' ||
+    norm === 'የትምህርትደረጃዝርዝር' ||
+    norm === 'የስራአይነትዝርዝር' ||
+    norm === 'የሁሉምዘርፍተሳትፎዝርዝር'
+  );
 };
 
 export const parseChurchBooleanStatus = (raw: unknown): boolean | undefined => {
@@ -883,7 +961,10 @@ export const parseChurchWorkbookAllSheets = (
   const globalPhoneByNormName = new Map<string, string>();
   const globalPhoneByParentName = new Map<string, string>();
 
-  workbook.SheetNames.forEach((sheetName, sIdx) => {
+  const dataSheetNames = workbook.SheetNames.filter((name) => !isExportSummarySheetName(name));
+  const sheetsToProcess = dataSheetNames.length > 0 ? dataSheetNames : workbook.SheetNames;
+
+  sheetsToProcess.forEach((sheetName, sIdx) => {
     const worksheet = workbook.Sheets[sheetName];
     if (!worksheet) return;
 
@@ -913,6 +994,10 @@ export const parseChurchWorkbookAllSheets = (
     const baptizedIdx = detected.baptizedIdx;
     const lordsSupperIdx = detected.lordsSupperIdx;
     const titheIdx = detected.titheIdx;
+    const serviceRolesIdx = detected.serviceRolesIdx;
+    const evangelismStatusIdx = detected.evangelismStatusIdx;
+    const spiritualCoursesIdx = detected.spiritualCoursesIdx;
+    const sheetNameIdx = detected.sheetNameIdx;
     const parentIdx = ov?.parentIdx ?? detected.parentIdx;
     const residenceIdxs =
       ov?.residenceIdx !== undefined
@@ -924,7 +1009,7 @@ export const parseChurchWorkbookAllSheets = (
         : detected.phoneIdxs;
 
     const defaultSheetChapel =
-      options?.defaultChapelFallback && workbook.SheetNames.length === 1 && chapelIdx === -1
+      options?.defaultChapelFallback && sheetsToProcess.length === 1 && chapelIdx === -1
         ? mapToOfficialChapelStrict(options.defaultChapelFallback, sIdx)
         : mapToOfficialChapelStrict(sheetName, sIdx);
 
@@ -1024,11 +1109,11 @@ export const parseChurchWorkbookAllSheets = (
           : 'ወ';
 
       // Edu, Occ, Relation (canonicalize equivalents like "Diploma"/"ድፕሎማ" or "house wife"/"የቤት እመቤት")
-      const rawEdu = educationIdx !== -1 && row[educationIdx] ? String(row[educationIdx]).trim() : undefined;
-      const rawOcc = occupationIdx !== -1 && row[occupationIdx] ? String(row[occupationIdx]).trim() : undefined;
+      const rawEdu = educationIdx !== -1 ? cleanDashCell(row[educationIdx]) : undefined;
+      const rawOcc = occupationIdx !== -1 ? cleanDashCell(row[occupationIdx]) : undefined;
       const edu = canonicalizeEducationLevel(rawEdu);
       const occ = canonicalizeOccupation(rawOcc);
-      const rel = relationIdx !== -1 && row[relationIdx] ? String(row[relationIdx]).trim() : '';
+      const rel = relationIdx !== -1 ? cleanDashCell(row[relationIdx]) || '' : '';
 
       // Direct Phone Extraction across ALL phone columns + full row fallback
       const collectedPhones: string[] = [];
@@ -1056,7 +1141,7 @@ export const parseChurchWorkbookAllSheets = (
       // Residence Extraction across all residence columns
       let residence: string | undefined;
       for (const rIdx of residenceIdxs) {
-        const rVal = String(row[rIdx] ?? '').trim();
+        const rVal = cleanDashCell(row[rIdx]);
         if (rVal) {
           residence = residence ? `${residence} - ${rVal}` : rVal;
         }
@@ -1064,7 +1149,7 @@ export const parseChurchWorkbookAllSheets = (
 
       // Parent extraction
       let parentName: string | undefined =
-        parentIdx !== -1 && row[parentIdx] ? String(row[parentIdx]).trim() : undefined;
+        parentIdx !== -1 ? cleanDashCell(row[parentIdx]) : undefined;
 
       // Age extraction (supports 0 accurately!)
       const rawAgeVal = ageIdx !== -1 ? row[ageIdx] : undefined;
@@ -1083,8 +1168,8 @@ export const parseChurchWorkbookAllSheets = (
       }
 
       // Chapel strict mapping
-      const chapelRaw =
-        chapelIdx !== -1 && row[chapelIdx] ? String(row[chapelIdx]).trim() : activeSectionChapel;
+      const cleanedChapelCell = chapelIdx !== -1 ? cleanDashCell(row[chapelIdx]) : undefined;
+      const chapelRaw = cleanedChapelCell || activeSectionChapel;
       const officialChapel = mapToOfficialChapelStrict(chapelRaw, sIdx);
 
       // Family / Household phone & parent context tracking
@@ -1283,9 +1368,9 @@ export const parseChurchWorkbookAllSheets = (
       }
 
       const existingMemberCode =
-        codeIdx !== -1 && row[codeIdx] ? String(row[codeIdx]).trim() : undefined;
+        codeIdx !== -1 ? cleanDashCell(row[codeIdx]) : undefined;
       const existingFamilyCode =
-        familyCodeIdx !== -1 && row[familyCodeIdx] ? String(row[familyCodeIdx]).trim() : undefined;
+        familyCodeIdx !== -1 ? cleanDashCell(row[familyCodeIdx]) : undefined;
 
       const isBaptized =
         baptizedIdx !== -1 ? parseChurchBooleanStatus(row[baptizedIdx]) : undefined;
@@ -1293,11 +1378,23 @@ export const parseChurchWorkbookAllSheets = (
         lordsSupperIdx !== -1 ? parseChurchBooleanStatus(row[lordsSupperIdx]) : undefined;
       const paysTithe =
         titheIdx !== -1 ? parseChurchBooleanStatus(row[titheIdx]) : undefined;
+      const serviceRoles =
+        serviceRolesIdx !== -1 ? parseDelimitedAmharicList(row[serviceRolesIdx]) : undefined;
+      const evangelismStatus =
+        evangelismStatusIdx !== -1
+          ? parseEvangelismStatusCell(row[evangelismStatusIdx])
+          : undefined;
+      const spiritualCourses =
+        spiritualCoursesIdx !== -1
+          ? parseDelimitedAmharicList(row[spiritualCoursesIdx])
+          : undefined;
+      const preservedSheetName =
+        sheetNameIdx !== -1 ? cleanDashCell(row[sheetNameIdx]) || sheetName : sheetName;
 
       sheetMembers.push({
         id: generateUniqueId(),
-        memberCode: existingMemberCode || undefined,
-        familyCode: existingFamilyCode || undefined,
+        memberCode: existingMemberCode,
+        familyCode: existingFamilyCode,
         name: rawName,
         gender,
         age: ageNum,
@@ -1306,12 +1403,15 @@ export const parseChurchWorkbookAllSheets = (
         ...(isBaptized !== undefined ? { isBaptized } : {}),
         ...(takesLordsSupper !== undefined ? { takesLordsSupper } : {}),
         ...(paysTithe !== undefined ? { paysTithe } : {}),
+        ...(serviceRoles ? { serviceRoles } : {}),
+        ...(evangelismStatus ? { evangelismStatus } : {}),
+        ...(spiritualCourses ? { spiritualCourses } : {}),
         chapel: officialChapel,
         parentName,
         phone: directPhone,
         residence,
         relationToHead: rel || undefined,
-        sheetName,
+        sheetName: preservedSheetName,
         registeredDate: todayStr,
         _parsedAgeWasKnown: parsedAgeWasKnown,
         _rel: rel,
@@ -1444,5 +1544,134 @@ export const parseChurchWorkbookAllSheets = (
     sheetCounts,
     firstSheetCols,
     firstSheetRawRows
+  };
+};
+
+/**
+ * Parses a `.json` file containing ChurchMember records (supports plain array,
+ * `{ churchMembers, churchChildren }`, or full backup `{ data: { churchMembers, churchChildren } }`).
+ */
+export const parseChurchMembersJsonFile = (
+  jsonText: string,
+  options?: { defaultChapelFallback?: string }
+): ParsedChurchSheetResult => {
+  const parsedRaw = JSON.parse(jsonText);
+  let rawMembers: any[] = [];
+
+  if (Array.isArray(parsedRaw)) {
+    rawMembers = parsedRaw;
+  } else if (parsedRaw && typeof parsedRaw === 'object') {
+    if (Array.isArray(parsedRaw.churchMembers)) {
+      rawMembers = parsedRaw.churchMembers;
+    } else if (parsedRaw.data && Array.isArray(parsedRaw.data.churchMembers)) {
+      rawMembers = parsedRaw.data.churchMembers;
+    } else if (Array.isArray(parsedRaw.members)) {
+      rawMembers = parsedRaw.members;
+    }
+  }
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const sheetCounts: Record<string, number> = {};
+  const normalizedMembers: ChurchMember[] = [];
+
+  rawMembers.forEach((raw, idx) => {
+    if (!raw || typeof raw !== 'object') return;
+    const cleanName = cleanDashCell(raw.name ?? raw.fullName ?? raw['ሙሉ ስም']);
+    if (!cleanName) return;
+
+    const chapelVal = mapToOfficialChapelStrict(
+      cleanDashCell(raw.chapel ?? raw['ቻፕል']) || options?.defaultChapelFallback || DEFAULT_CHAPELS[0],
+      idx
+    );
+    const genderRaw = String(raw.gender ?? '').trim();
+    const gender =
+      genderRaw.startsWith('ሴ') || genderRaw.toLowerCase().startsWith('f') ? 'ሴ' : 'ወ';
+    const parsedAgeNum =
+      typeof raw.age === 'number'
+        ? raw.age
+        : parseInt(String(raw.age ?? '').trim(), 10);
+    const safeAge = !isNaN(parsedAgeNum) && parsedAgeNum >= 0 && parsedAgeNum <= 120 ? parsedAgeNum : 30;
+
+    const member: ChurchMember = {
+      id: typeof raw.id === 'number' && raw.id > 0 ? raw.id : generateUniqueId(),
+      memberCode: cleanDashCell(raw.memberCode),
+      familyCode: cleanDashCell(raw.familyCode),
+      name: cleanName,
+      gender,
+      age: safeAge,
+      educationLevel: canonicalizeEducationLevel(cleanDashCell(raw.educationLevel)),
+      occupation: canonicalizeOccupation(cleanDashCell(raw.occupation)),
+      ...(typeof raw.isBaptized === 'boolean' ? { isBaptized: raw.isBaptized } : {}),
+      ...(typeof raw.takesLordsSupper === 'boolean' ? { takesLordsSupper: raw.takesLordsSupper } : {}),
+      ...(typeof raw.paysTithe === 'boolean' ? { paysTithe: raw.paysTithe } : {}),
+      chapel: chapelVal,
+      parentName: cleanDashCell(raw.parentName),
+      phone: extractNormalizedPhones(raw.phone) || cleanDashCell(raw.phone),
+      residence: cleanDashCell(raw.residence),
+      relationToHead: cleanDashCell(raw.relationToHead),
+      maritalStatus: cleanDashCell(raw.maritalStatus),
+      ...(raw.womenCategory ? { womenCategory: raw.womenCategory } : {}),
+      ...(typeof raw.isYouth === 'boolean' ? { isYouth: raw.isYouth } : {}),
+      ...(cleanDashCell(raw.youthMinistryRole) ? { youthMinistryRole: cleanDashCell(raw.youthMinistryRole) } : {}),
+      ...(Array.isArray(raw.serviceRoles) ? { serviceRoles: raw.serviceRoles } : {}),
+      ...(raw.evangelismStatus ? { evangelismStatus: raw.evangelismStatus } : {}),
+      ...(Array.isArray(raw.spiritualCourses) ? { spiritualCourses: raw.spiritualCourses } : {}),
+      ...(Array.isArray(raw.linkedSectorIds) ? { linkedSectorIds: raw.linkedSectorIds } : {}),
+      ...(Array.isArray(raw.linkedSectorRecords) ? { linkedSectorRecords: raw.linkedSectorRecords } : {}),
+      sheetName: cleanDashCell(raw.sheetName) || 'JSON',
+      registeredDate: cleanDashCell(raw.registeredDate) || todayStr,
+      ...(raw.photoDataUrl ? { photoDataUrl: raw.photoDataUrl } : {}),
+      ...(raw.photoStorageKey ? { photoStorageKey: raw.photoStorageKey } : {}),
+      ...(raw.photoName ? { photoName: raw.photoName } : {}),
+      ...(raw.photoUpdatedAt ? { photoUpdatedAt: raw.photoUpdatedAt } : {})
+    };
+
+    normalizedMembers.push(member);
+    sheetCounts[chapelVal] = (sheetCounts[chapelVal] || 0) + 1;
+  });
+
+  const codedSortedMembers = assignSequentialCodesAndSortMembers(normalizedMembers);
+  const children: Omit<ChurchChild, 'id'>[] = [];
+  const adultsSkipped: { name: string; age: number; gender: string; reason: string }[] = [];
+
+  for (const m of codedSortedMembers) {
+    const ageNum = typeof m.age === 'number' ? m.age : parseInt(String(m.age ?? '30'), 10);
+    if (ageNum >= 0 && ageNum <= 14) {
+      children.push({
+        memberCode: m.memberCode,
+        familyCode: m.familyCode,
+        name: m.name,
+        gender: m.gender === 'ሴ' ? 'ሴ' : 'ወ',
+        age: ageNum,
+        educationLevel:
+          canonicalizeEducationLevel(m.educationLevel) ||
+          (ageNum <= 3
+            ? 'ጨቅላ/ያልጀመረ'
+            : ageNum <= 6
+            ? 'መዋዕለ ሕፃናት (KG)'
+            : `${ageNum - 6}ኛ ክፍል`),
+        occupation: canonicalizeOccupation(m.occupation) || (ageNum <= 3 ? 'የቤት ውስጥ' : 'ተማሪ'),
+        chapel: m.chapel || DEFAULT_CHAPELS[0],
+        parentName: m.parentName,
+        phone: m.phone,
+        residence: m.residence,
+        fellowshipOrVillage: m.residence,
+        registeredDate: m.registeredDate || todayStr
+      });
+    } else {
+      adultsSkipped.push({
+        name: m.name,
+        gender: m.gender || 'ወ',
+        age: isNaN(ageNum) ? -1 : ageNum,
+        reason: `ዕድሜው ${ageNum} ዓመት (ከ14 ዓመት በላይ በመሆኑ ተዘልሏል)`
+      });
+    }
+  }
+
+  return {
+    members: codedSortedMembers,
+    children,
+    adultsSkipped,
+    sheetCounts
   };
 };

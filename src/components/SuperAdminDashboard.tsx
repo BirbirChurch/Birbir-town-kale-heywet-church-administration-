@@ -18,9 +18,10 @@ import {
   BookOpen,
   FolderOpen,
   LogIn,
-  Crown
+  Crown,
+  GitMerge
 } from 'lucide-react';
-import { AppData, OrgUnitId, PageSettingsConfig } from '../types';
+import { AppData, ChurchMember, OrgUnitId, PageSettingsConfig } from '../types';
 import { CHURCH_ORG_UNITS, createEmptyDepartmentWorkspaceData, DEFAULT_ORG_UNIT_PINS, getOrgUnitTheme } from '../constants/churchStructure';
 import { DEFAULT_TELEGRAM_BOT_USERNAME } from '../constants/initialData';
 import { countStudentsInData } from '../services/appwrite';
@@ -37,6 +38,12 @@ import {
   resolvePageSettings
 } from './PageSettingsControl';
 import { ActionMenuBar, ActionMenuItem } from './CompactMenuTabBar';
+import { DuplicateChurchMembersModal } from './DuplicateChurchMembersModal';
+import {
+  detectDuplicateChurchMembers,
+  loadDismissedDuplicateSignatures,
+  saveDismissedDuplicateSignatures
+} from '../utils/churchMemberDeduplicator';
 
 const SUPER_ADMIN_SETTINGS_FIELDS: PageSettingField[] = [
   {
@@ -111,6 +118,12 @@ interface SuperAdminDashboardProps {
   onOpenCommunityHub?: (tab?: 'feed' | 'email' | 'telegram') => void;
   onOpenGuidelinesFolder?: () => void;
   onOpenFamilyDirectory?: (familyKey?: string) => void;
+  onUpdateMember?: (member: ChurchMember) => void;
+  onDeleteMember?: (id: number) => void;
+  onResolveDuplicateMembers?: (
+    updatedPrimaries: ChurchMember[],
+    mergePairs: Array<{ fromId: number; intoId: number }>
+  ) => void;
   pageSettings?: PageSettingsConfig;
   onUpdatePageSettings?: (next: PageSettingsConfig) => void;
 }
@@ -127,6 +140,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   onOpenCommunityHub,
   onOpenGuidelinesFolder,
   onOpenFamilyDirectory,
+  onUpdateMember: _onUpdateMember,
+  onDeleteMember,
+  onResolveDuplicateMembers,
   pageSettings,
   onUpdatePageSettings
 }) => {
@@ -136,6 +152,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const guideSectionRef = useRef<HTMLDivElement | null>(null);
   const [unitSearch, setUnitSearch] = useState('');
   const [familyQuickSearch, setFamilyQuickSearch] = useState('');
+  const [isDuplicatesModalOpen, setIsDuplicatesModalOpen] = useState(false);
+  const [dismissedDuplicateSigs, setDismissedDuplicateSigs] = useState<Set<string>>(() =>
+    loadDismissedDuplicateSignatures()
+  );
   const resolvedSettings = useMemo(
     () => resolvePageSettings(SUPER_ADMIN_SETTINGS_FIELDS, pageSettings),
     [pageSettings]
@@ -174,6 +194,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
   const churchMembers = appData.churchMembers || [];
   const churchChildren = appData.churchChildren || [];
+  const duplicateReport = useMemo(
+    () => detectDuplicateChurchMembers(churchMembers, dismissedDuplicateSigs),
+    [churchMembers, dismissedDuplicateSigs]
+  );
   const allFamilies = useMemo(
     () => buildFamilyDirectory(churchMembers, churchChildren, parseInt(currentYear, 10) || 2019),
     [churchMembers, churchChildren, currentYear]
@@ -325,6 +349,13 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                   ]
                 : []),
               {
+                id: 'duplicates',
+                label: t('የተደራረበ አባል መለያ', 'Duplicate Member Checker'),
+                icon: GitMerge,
+                onClick: () => setIsDuplicatesModalOpen(true),
+                badge: duplicateReport.totalGroups > 0 ? duplicateReport.totalGroups : undefined
+              },
+              {
                 id: 'sync',
                 label: t('ዳታቤዝ & JSON', 'Database & JSON'),
                 icon: Database,
@@ -396,12 +427,25 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             <span className="text-slate-300">·</span>
             <span>{t('አዛውንቶች (60+)', 'Seniors 60+')}: <strong className="text-purple-800">{memberAgeCohorts.seniors60Plus.toLocaleString()}</strong></span>
           </div>
-          <div className="text-xs text-slate-600 pt-2 border-t border-blue-100 flex items-center justify-between">
-            <span>{t('በ10 ቻፕሎች የተደራጁ', 'Organized in 10 chapels')}</span>
+          <div className="text-xs text-slate-600 pt-2 border-t border-blue-100 flex items-center justify-between gap-2">
+            {duplicateReport.totalGroups > 0 ? (
+              <button
+                type="button"
+                onClick={() => setIsDuplicatesModalOpen(true)}
+                className="font-bold text-amber-800 hover:underline cursor-pointer tabular-nums text-left"
+              >
+                {t(
+                  `የተደራረቡ ${duplicateReport.totalGroups} ቡድኖች ተገኝተዋል`,
+                  `${duplicateReport.totalGroups} duplicate groups`
+                )}
+              </button>
+            ) : (
+              <span>{t('በ10 ቻፕሎች የተደራጁ', 'Organized in 10 chapels')}</span>
+            )}
             <button
               type="button"
               onClick={() => onOpenUnit('office')}
-              className="font-bold text-blue-800 hover:underline cursor-pointer"
+              className="font-bold text-blue-800 hover:underline cursor-pointer shrink-0"
             >
               {t('ክፈት →', 'Open →')}
             </button>
@@ -853,6 +897,28 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <MasterWebUsageGuidePanel onNavigate={handleGuideNavigate} />
         </div>
       )}
+
+      <DuplicateChurchMembersModal
+        isOpen={isDuplicatesModalOpen}
+        onClose={() => setIsDuplicatesModalOpen(false)}
+        members={churchMembers}
+        dismissedSignatures={dismissedDuplicateSigs}
+        onDismissGroup={(sig) => {
+          setDismissedDuplicateSigs((prev) => {
+            const next = new Set(prev);
+            next.add(sig);
+            saveDismissedDuplicateSignatures(next);
+            return next;
+          });
+        }}
+        onRestoreDismissed={() => {
+          const empty = new Set<string>();
+          saveDismissedDuplicateSignatures(empty);
+          setDismissedDuplicateSigs(empty);
+        }}
+        onResolveDuplicates={onResolveDuplicateMembers}
+        onDeleteSingleMember={onDeleteMember}
+      />
     </div>
   );
 };

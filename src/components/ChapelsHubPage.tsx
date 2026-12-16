@@ -73,10 +73,14 @@ interface ChapelsHubPageProps {
   churchChildren: ChurchChild[];
   // Locked to a specific chapel when logged in as that chapel's leader
   lockedChapel?: string | null;
-  onBatchAddMembers: (members: ChurchMember[], mode?: 'append' | 'replace', baselineYear?: number) => void;
+  onBatchAddMembers: (members: ChurchMember[], mode?: 'append' | 'replace' | 'refresh_merge', baselineYear?: number) => void;
   onAddMember: (member: Omit<ChurchMember, 'id'>) => ChurchMember | void;
   onUpdateMember: (member: ChurchMember) => void;
   onDeleteMember: (id: number) => void;
+  onResolveDuplicateMembers?: (
+    updatedPrimaries: ChurchMember[],
+    mergePairs: Array<{ fromId: number; intoId: number }>
+  ) => void;
   onClearChurchMembers: (chapelFilter?: string) => void;
   onAddChild: (c: Omit<ChurchChild, 'id'>) => void;
   onUpdateChild: (c: ChurchChild) => void;
@@ -138,6 +142,7 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
   onAddMember,
   onUpdateMember,
   onDeleteMember,
+  onResolveDuplicateMembers,
   onClearChurchMembers,
   onAddChild,
   onUpdateChild,
@@ -885,7 +890,9 @@ export const ChapelsHubPage: React.FC<ChapelsHubPageProps> = ({
             }))
           }
           onDeleteMember={onDeleteMember}
+          onResolveDuplicateMembers={onResolveDuplicateMembers}
           onClearChurchMembers={() => onClearChurchMembers(effectiveChapelScope || undefined)}
+          onClearChurchChildren={() => onClearChurchChildren(effectiveChapelScope || undefined)}
           onExtractChildrenToChildrenTab={onBatchAddChildren}
           onBulkIncrementAges={!effectiveChapelScope ? onBulkIncrementAges : undefined}
           currentUserRole={currentUserRole}

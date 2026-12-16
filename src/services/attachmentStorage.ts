@@ -1,6 +1,8 @@
-import { AppwriteException } from 'appwrite';
+import { AppwriteException, Permission, Role } from 'appwrite';
 import {
   storage,
+  APPWRITE_ENDPOINT,
+  APPWRITE_PROJECT_ID,
   APPWRITE_BUCKET_ID,
   isAppwriteBucketConfigured,
   ensureAppwriteSession
@@ -75,8 +77,13 @@ const blobToDataUrl = (blob: Blob): Promise<string | null> => {
   });
 };
 
+let _attachmentPersistRequested = false;
 const openAttachmentDb = (): Promise<IDBDatabase | null> => {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (!_attachmentPersistRequested && typeof navigator !== 'undefined' && navigator.storage?.persist) {
+    _attachmentPersistRequested = true;
+    void navigator.storage.persist().catch(() => {});
+  }
   return new Promise((resolve) => {
     try {
       const req = indexedDB.open(IDB_NAME, IDB_VERSION);
@@ -155,20 +162,51 @@ export const saveAttachmentFile = async (
   memoryAttachmentCache.set(storageKey, dataUrl);
   await writeToIdb(storageKey, dataUrl);
 
-  // 2. Upload to Appwrite Storage Bucket when configured
+  // 2. Upload to Appwrite Storage Bucket when configured (with public/session read permissions)
   if (!isAppwriteBucketConfigured()) return;
   const file = dataUrlToFile(dataUrl, fileName);
   if (!file) return;
 
   const fileId = toAppwriteFileId(storageKey);
-  try {
-    await ensureAppwriteSession();
+  const perms = [
+    Permission.read(Role.any()),
+    Permission.delete(Role.any()),
+    Permission.read(Role.users()),
+    Permission.delete(Role.users())
+  ];
+
+  const uploadOnce = async () => {
     try {
-      await storage.createFile(APPWRITE_BUCKET_ID, fileId, file);
+      await storage.createFile(APPWRITE_BUCKET_ID, fileId, file, perms);
     } catch (err) {
       if (err instanceof AppwriteException && err.code === 409) {
         await storage.deleteFile(APPWRITE_BUCKET_ID, fileId).catch(() => {});
-        await storage.createFile(APPWRITE_BUCKET_ID, fileId, file);
+        try {
+          await storage.createFile(APPWRITE_BUCKET_ID, fileId, file, perms);
+        } catch {
+          await storage.createFile(APPWRITE_BUCKET_ID, fileId, file);
+        }
+      } else if (err instanceof AppwriteException && err.code === 400) {
+        const msg = String(err.message || '').toLowerCase();
+        if (msg.includes('permission') || msg.includes('role')) {
+          await storage.createFile(APPWRITE_BUCKET_ID, fileId, file);
+        } else {
+          throw err;
+        }
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  try {
+    await ensureAppwriteSession();
+    try {
+      await uploadOnce();
+    } catch (err) {
+      if (err instanceof AppwriteException && err.code === 401) {
+        await ensureAppwriteSession(true);
+        await uploadOnce();
       } else {
         throw err;
       }
@@ -200,20 +238,47 @@ export const loadAttachmentDataUrl = async (
     return idbHit;
   }
 
-  // 3. Appwrite Storage download
+  // 3. Appwrite Storage download (with X-Fallback-Cookies & same-origin proxy fallback)
   if (!isAppwriteBucketConfigured()) return null;
   const fileId = toAppwriteFileId(storageKey);
   try {
     await ensureAppwriteSession();
-    const downloadUrl = storage.getFileDownload(APPWRITE_BUCKET_ID, fileId);
-    const resp = await fetch(downloadUrl, { credentials: 'include' }).catch(() => fetch(downloadUrl));
-    if (!resp.ok) return null;
-    const blob = await resp.blob();
-    const fullDataUrl = await blobToDataUrl(blob);
-    if (fullDataUrl) {
-      memoryAttachmentCache.set(storageKey, fullDataUrl);
-      await writeToIdb(storageKey, fullDataUrl);
-      return fullDataUrl;
+    const headers: Record<string, string> = {
+      'X-Appwrite-Project': APPWRITE_PROJECT_ID
+    };
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const cookieFallback = window.localStorage.getItem('cookieFallback');
+      if (cookieFallback) {
+        headers['X-Fallback-Cookies'] = cookieFallback;
+      }
+    }
+
+    const candidateUrls = [String(storage.getFileDownload(APPWRITE_BUCKET_ID, fileId))];
+    if (typeof window !== 'undefined') {
+      const proxyUrl = `${window.location.origin}/api/appwrite/v1/storage/buckets/${encodeURIComponent(
+        APPWRITE_BUCKET_ID
+      )}/files/${encodeURIComponent(fileId)}/download`;
+      if (!candidateUrls.includes(proxyUrl)) candidateUrls.push(proxyUrl);
+      const directUrl = `${APPWRITE_ENDPOINT}/storage/buckets/${encodeURIComponent(
+        APPWRITE_BUCKET_ID
+      )}/files/${encodeURIComponent(fileId)}/download`;
+      if (!candidateUrls.includes(directUrl)) candidateUrls.push(directUrl);
+    }
+
+    for (const url of candidateUrls) {
+      try {
+        const resp = await fetch(url, { headers, credentials: 'include' });
+        if (!resp.ok) continue;
+        const blob = await resp.blob();
+        const fullDataUrl = await blobToDataUrl(blob);
+        if (fullDataUrl) {
+          memoryAttachmentCache.set(storageKey, fullDataUrl);
+          await writeToIdb(storageKey, fullDataUrl);
+          return fullDataUrl;
+        }
+      } catch {
+        // try next URL
+      }
     }
   } catch (err) {
     console.warn('Appwrite attachment fetch notice:', err);

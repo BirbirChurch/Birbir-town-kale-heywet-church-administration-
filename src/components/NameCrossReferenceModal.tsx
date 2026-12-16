@@ -29,6 +29,8 @@ import { matchesAmharicSearch } from '../utils/churchExcelParser';
 
 export interface ChurchComparableItem {
   id?: number | string;
+  linkedMemberId?: number;
+  memberCode?: string;
   name: string;
   gender?: string;
   age?: number | string;
@@ -50,7 +52,15 @@ interface NameCrossReferenceModalProps {
   classList: string[];
   chapelList?: string[];
   onEnrollChild?: (item: ChurchComparableItem, targetClass: string) => void;
+  defaultAgeScope?: 'all' | 'children_0_14';
 }
+
+const parseNumericComparableAge = (rawAge: number | string | undefined): number | null => {
+  if (rawAge === undefined || rawAge === null || String(rawAge).trim() === '') return null;
+  const num = parseInt(String(rawAge).match(/\d+/)?.[0] || '', 10);
+  if (Number.isNaN(num) || num < 0 || num > 120) return null;
+  return num;
+};
 
 export const NameCrossReferenceModal: React.FC<NameCrossReferenceModalProps> = ({
   isOpen,
@@ -61,24 +71,46 @@ export const NameCrossReferenceModal: React.FC<NameCrossReferenceModalProps> = (
   studentsByClass = {},
   classList = [],
   chapelList = DEFAULT_CHAPELS,
-  onEnrollChild
+  onEnrollChild,
+  defaultAgeScope = 'all'
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'enrolled' | 'not_enrolled' | 'age_diff'>('all');
+  const [ageScope, setAgeScope] = useState<'all' | 'children_0_14'>(defaultAgeScope);
   const [chapelFilter, setChapelFilter] = useState<string>('all');
   const [selectedClassToEnroll, setSelectedClassToEnroll] = useState<string>(classList[0] || '1ኛ ክፍል');
   const [enrollingItem, setEnrollingItem] = useState<ChurchComparableItem | null>(null);
   const crossRefModalRef = useRef<HTMLDivElement>(null);
+
+  const hasAdultMembers = useMemo(() => {
+    return churchItems.some((item) => {
+      const n = parseNumericComparableAge(item.age);
+      return n !== null && n >= 15;
+    });
+  }, [churchItems]);
+
+  const scopedChurchItems = useMemo(() => {
+    if (ageScope !== 'children_0_14') return churchItems;
+    return churchItems.filter((item) => {
+      const n = parseNumericComparableAge(item.age);
+      return n !== null && n >= 0 && n <= 14;
+    });
+  }, [churchItems, ageScope]);
 
   // 1. Build index from Sunday School students
   const sundaySchoolIndex: SundaySchoolIndexStructure = useMemo(() => {
     return buildSundaySchoolIndex(studentsByClass);
   }, [studentsByClass]);
 
-  // 2. Perform name-based cross-referencing without age restriction
+  // 2. Perform ID/code + name-based cross-referencing without age restriction
   const crossReferenced = useMemo(() => {
-    return churchItems.map((item, index) => {
-      const match = matchChildNameToSundaySchool(item.name, sundaySchoolIndex);
+    return scopedChurchItems.map((item, index) => {
+      const match = matchChildNameToSundaySchool(item.name, sundaySchoolIndex, {
+        linkedMemberId:
+          item.linkedMemberId ?? (typeof item.id === 'number' ? item.id : undefined),
+        memberCode: item.memberCode,
+        chapel: item.chapel
+      });
 
       const churchAgeStr = item.age !== undefined && item.age !== null && String(item.age).trim() !== ''
         ? String(item.age).trim()
@@ -107,7 +139,7 @@ export const NameCrossReferenceModal: React.FC<NameCrossReferenceModalProps> = (
         hasAgeDiscrepancy
       };
     });
-  }, [churchItems, sundaySchoolIndex]);
+  }, [scopedChurchItems, sundaySchoolIndex]);
 
   // 3. Calculate summary metrics
   const summary = useMemo(() => {
@@ -229,11 +261,39 @@ export const NameCrossReferenceModal: React.FC<NameCrossReferenceModalProps> = (
         </div>
 
         {/* Informative Guidance Banner */}
-        <div className="bg-amber-50 border-b border-amber-200/70 px-4 py-2.5 flex items-center gap-2 text-xs text-amber-900 shrink-0">
-          <HelpCircle className="w-4 h-4 text-amber-700 shrink-0" />
-          <span>
-            <strong>ጠቃሚ መመሪያ፦</strong> ይህ ማስተያያ የልጁን ስም እና የአባት ስም መነሻ በማድረግ ከሰንበት ትምህርት ቤት ተማሪዎች ጋር ያገናኛል። በቤተክርስቲያን መዝገብ እና በሰንበት ት/ቤት የተጻፈው ዕድሜ ባይገናኝም (የተለያየ ቢሆንም) በስም ብቻ የተመሳሰሉትን በሙሉ ይለያል።
-          </span>
+        <div className="bg-amber-50 border-b border-amber-200/70 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 shrink-0">
+          <div className="flex items-center gap-2">
+            <HelpCircle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>ጠቃሚ መመሪያ፦</strong> የሰንበት ት/ቤት ተማሪዎች በልጆች አገልግሎት ብቻ ተቀምጠው ከአጠቃላይ ቋቱ ጋር በስምና በኮድ ይስተያያሉ፤ የተገኙት ላይ የሰንበት ክፍል መጽሐፍ በቋታቸው ላይ ይጨመራል እንጂ ያልተገኙትን እንደ አዲስ አባል አይመዘግብም።
+            </span>
+          </div>
+          {hasAdultMembers && (
+            <div className="flex items-center gap-1 bg-white border border-amber-300 rounded-xl p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAgeScope('children_0_14')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  ageScope === 'children_0_14'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-amber-900 hover:bg-amber-100/70'
+                }`}
+              >
+                0–14 ልጆች ብቻ
+              </button>
+              <button
+                type="button"
+                onClick={() => setAgeScope('all')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  ageScope === 'all'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-amber-900 hover:bg-amber-100/70'
+                }`}
+              >
+                ሁሉም አባላት ({churchItems.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Metrics Strip */}

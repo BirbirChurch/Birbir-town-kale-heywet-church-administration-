@@ -413,9 +413,184 @@ export const signOutAppwriteSession = async () => {
 // ============================================================================
 const LOCAL_STORAGE_KEY = 'birbir_khc_local_data';
 const BACKUP_STORAGE_KEY = 'birbir_khc_safety_backup';
+const LOCAL_MUTATION_TS_KEY = 'birbir_khc_local_mutation_ts';
+const CLOUD_SYNCED_TS_KEY = 'birbir_khc_cloud_synced_ts';
+const APP_SNAPSHOT_IDB_NAME = 'birbir_khc_app_snapshot_db';
+const APP_SNAPSHOT_IDB_STORE = 'snapshots';
+const APP_SNAPSHOT_IDB_KEY = 'primary_app_data';
 const DB_KEY = 'kaleheywet_data';
 const MAX_DOC_UTF8_BYTES = 52_000;
 const CHUNK_SLICE_UTF8_BYTES = 45_000;
+
+let _inMemoryLocalMutationTs = 0;
+let _inMemoryCloudSyncedTs = 0;
+
+export const getLocalMutationTs = (): number => {
+  if (_inMemoryLocalMutationTs > 0) return _inMemoryLocalMutationTs;
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = Number(window.localStorage.getItem(LOCAL_MUTATION_TS_KEY) || 0);
+    if (Number.isFinite(raw) && raw > 0) {
+      _inMemoryLocalMutationTs = raw;
+      return raw;
+    }
+  } catch {
+    // ignore storage failure
+  }
+  return 0;
+};
+
+export const getCloudSyncedTs = (): number => {
+  if (_inMemoryCloudSyncedTs > 0) return _inMemoryCloudSyncedTs;
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = Number(window.localStorage.getItem(CLOUD_SYNCED_TS_KEY) || 0);
+    if (Number.isFinite(raw) && raw > 0) {
+      _inMemoryCloudSyncedTs = raw;
+      return raw;
+    }
+  } catch {
+    // ignore storage failure
+  }
+  return 0;
+};
+
+export const markLocalDataDirty = (ts = Date.now()): number => {
+  const nextTs = Math.max(ts, _inMemoryLocalMutationTs + 1);
+  _inMemoryLocalMutationTs = nextTs;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LOCAL_MUTATION_TS_KEY, String(nextTs));
+    } catch {
+      // ignore storage failure
+    }
+  }
+  return nextTs;
+};
+
+const markCloudSynced = (ts: number): void => {
+  if (!Number.isFinite(ts) || ts <= 0) return;
+  _inMemoryCloudSyncedTs = Math.max(_inMemoryCloudSyncedTs, ts);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(CLOUD_SYNCED_TS_KEY, String(_inMemoryCloudSyncedTs));
+    } catch {
+      // ignore storage failure
+    }
+  }
+};
+
+export const hasUnsyncedLocalChanges = (): boolean => {
+  const localTs = getLocalMutationTs();
+  const cloudTs = getCloudSyncedTs();
+  return localTs > 0 && localTs > cloudTs;
+};
+
+let _persistenceRequested = false;
+const requestBrowserStoragePersistence = () => {
+  if (_persistenceRequested || typeof navigator === 'undefined') return;
+  _persistenceRequested = true;
+  if (navigator.storage && typeof navigator.storage.persist === 'function') {
+    void navigator.storage.persist().catch(() => {});
+  }
+};
+
+const openAppSnapshotDb = (): Promise<IDBDatabase | null> => {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  requestBrowserStoragePersistence();
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(APP_SNAPSHOT_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(APP_SNAPSHOT_IDB_STORE)) {
+          db.createObjectStore(APP_SNAPSHOT_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+};
+
+const writeAppSnapshotToIdb = async (data: AppData, savedAt: number): Promise<void> => {
+  const db = await openAppSnapshotDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(APP_SNAPSHOT_IDB_STORE, 'readwrite');
+      const store = tx.objectStore(APP_SNAPSHOT_IDB_STORE);
+      store.put({ data, savedAt }, APP_SNAPSHOT_IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+};
+
+const readAppSnapshotFromIdb = async (): Promise<{ data: AppData; savedAt: number } | null> => {
+  const db = await openAppSnapshotDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(APP_SNAPSHOT_IDB_STORE, 'readonly');
+      const store = tx.objectStore(APP_SNAPSHOT_IDB_STORE);
+      const req = store.get(APP_SNAPSHOT_IDB_KEY);
+      req.onsuccess = () => {
+        const res = req.result;
+        if (res && typeof res === 'object' && res.data && typeof res.data === 'object') {
+          resolve({
+            data: res.data as AppData,
+            savedAt: Number(res.savedAt || 0)
+          });
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+};
+
+// Strip only large inline dataUrl thumbnails (> 4KB) when building emergency localStorage fallback
+// (Full data is preserved intact in IndexedDB + Appwrite + memory).
+const buildCompactLocalStorageFallback = (data: AppData): any => {
+  const seen = new WeakSet<object>();
+  const stripInlineMedia = (val: unknown): unknown => {
+    if (!val || typeof val !== 'object') return val;
+    if (seen.has(val as object)) return val;
+    seen.add(val as object);
+    if (Array.isArray(val)) return val.map(stripInlineMedia);
+    const out: Record<string, unknown> = {};
+    const src = val as Record<string, unknown>;
+    const hasStorageKey = Boolean(
+      src.photoStorageKey || src.storageKey || src.attachmentStorageKey || src.attachmentKey
+    );
+    for (const [k, v] of Object.entries(src)) {
+      if (
+        hasStorageKey &&
+        (k === 'photoDataUrl' ||
+          k === 'dataUrl' ||
+          k === 'attachmentDataUrl' ||
+          k === 'spousePhotoDataUrl') &&
+        typeof v === 'string' &&
+        v.length > 4096
+      ) {
+        continue;
+      }
+      out[k] = stripInlineMedia(v);
+    }
+    return out;
+  };
+  const stripped = stripInlineMedia(data) as Record<string, unknown>;
+  stripped._hasCompactLocalFallback = true;
+  return stripped;
+};
 
 export const countStudentsInData = (data: any): number => {
   if (!data?.students || typeof data.students !== 'object') return 0;
@@ -542,6 +717,18 @@ export const loadStoredLocalData = (): AppData => {
       submissions: Array.isArray(source.submissions) ? source.submissions : [],
       planDispatches: Array.isArray(source.planDispatches) ? source.planDispatches : [],
       officialLetters: Array.isArray(source.officialLetters) ? source.officialLetters : [],
+      pageCorrespondenceLogs:
+        source.pageCorrespondenceLogs && typeof source.pageCorrespondenceLogs === 'object'
+          ? source.pageCorrespondenceLogs
+          : {},
+      pageSignatures:
+        source.pageSignatures && typeof source.pageSignatures === 'object'
+          ? source.pageSignatures
+          : {},
+      signatureActorControls:
+        source.signatureActorControls && typeof source.signatureActorControls === 'object'
+          ? source.signatureActorControls
+          : {},
       failedLoginAttempts: Array.isArray(source.failedLoginAttempts) ? source.failedLoginAttempts : [],
       blockedBrowsers: Array.isArray(source.blockedBrowsers) ? source.blockedBrowsers : [],
       pageSettings:
@@ -567,11 +754,20 @@ export const loadStoredLocalData = (): AppData => {
 
 export const saveToLocalStorage = (
   data: AppData,
-  options?: { skipSanitize?: boolean }
+  options?: { skipSanitize?: boolean; fromRemote?: boolean; remoteTimestamp?: number; skipDirtyMark?: boolean }
 ) => {
   try {
     const sanitized = options?.skipSanitize ? data : sanitizeAndDeduplicateAppData(data);
     _cachedLocalData = sanitized;
+    const savedAt = options?.fromRemote
+      ? Number(options.remoteTimestamp || Date.now())
+      : options?.skipDirtyMark
+      ? getLocalMutationTs() || Date.now()
+      : markLocalDataDirty();
+
+    // Always store full untruncated snapshot in IndexedDB (no 5MB localStorage quota wall)
+    void writeAppSnapshotToIdb(sanitized, savedAt);
+
     const jsonStr = JSON.stringify(sanitized);
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, jsonStr);
@@ -585,8 +781,13 @@ export const saveToLocalStorage = (
       legacyKeys.forEach((k) => localStorage.removeItem(k));
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, jsonStr);
-      } catch (retryErr) {
-        console.warn('LocalStorage quota limit reached for full database:', retryErr);
+      } catch {
+        try {
+          const compactFallback = JSON.stringify(buildCompactLocalStorageFallback(sanitized));
+          localStorage.setItem(LOCAL_STORAGE_KEY, compactFallback);
+        } catch (retryErr) {
+          console.warn('LocalStorage quota limit reached; full snapshot safely stored in IndexedDB:', retryErr);
+        }
       }
     }
   } catch (e) {
@@ -1034,7 +1235,7 @@ const writeAppDataToAppwrite = async (payload: any): Promise<void> => {
       const newFileId = await Promise.race([
         uploadBucketSnapshotFile(gzBytes, compressed),
         new Promise<string>((_, reject) =>
-          setTimeout(() => reject(new Error('bucket_upload_timeout')), 18_000)
+          setTimeout(() => reject(new Error('bucket_upload_timeout')), 28_000)
         )
       ]);
       const manifestStr = JSON.stringify({
@@ -1276,7 +1477,8 @@ const startAppwriteSubscription = (
   onData: (data: AppData) => void,
   onStatusChange: (status: 'connected' | 'saving' | 'offline' | 'error', diag?: SyncDiagnosticInfo) => void
 ): (() => void) => {
-  const initialLocal = loadStoredLocalData();
+  let currentLocalSnapshot: AppData = loadStoredLocalData();
+  const initialLocal = currentLocalSnapshot;
   onData(initialLocal);
 
   const profile = getActiveProjectProfile();
@@ -1297,6 +1499,16 @@ const startAppwriteSubscription = (
     };
   }
 
+  const shouldProtectLocalOverRemote = (remoteVal: any): boolean => {
+    if (hasUnsyncedLocalChanges()) return true;
+    const remoteTs = Number(remoteVal?._syncMeta?.timestamp || 0);
+    const localMutationTs = getLocalMutationTs();
+    if (localMutationTs > 0 && remoteTs > 0 && localMutationTs > remoteTs + 1500) {
+      return true;
+    }
+    return false;
+  };
+
   const handleRemoteData = (val: any) => {
     if (!val || typeof val !== 'object' || disposed) return;
 
@@ -1313,6 +1525,20 @@ const startAppwriteSubscription = (
     }
 
     const currentLocal = loadStoredLocalData();
+
+    // Critical guard: never let an older cloud snapshot wipe out unsynced or newer local saves
+    if (shouldProtectLocalOverRemote(val)) {
+      currentDiagnostic = {
+        status: 'connected',
+        projectId: profile.id,
+        projectLabel: profile.label,
+        lastSyncTime: new Date().toLocaleTimeString('am-ET'),
+        totalStudentsLocal: countStudentsInData(currentLocal)
+      };
+      onStatusChange('connected', currentDiagnostic);
+      void syncAppDataToAppwrite(currentLocal);
+      return;
+    }
 
     const mergedStudents: AppData['students'] = {};
     const localStudents = currentLocal.students || {};
@@ -1332,6 +1558,11 @@ const startAppwriteSubscription = (
         mergedStudents[yr][cls] = remoteList.length > 0 ? remoteList : localList;
       });
     });
+
+    const mergedDepartmentData: AppData['departmentData'] = {
+      ...(currentLocal.departmentData || {}),
+      ...(val.departmentData && typeof val.departmentData === 'object' ? val.departmentData : {})
+    };
 
     const mergedData: AppData = {
       ...INITIAL_APP_DATA,
@@ -1380,10 +1611,7 @@ const startAppwriteSubscription = (
         val.churchMembers && val.churchMembers.length > 0
           ? val.churchMembers
           : currentLocal.churchMembers || [],
-      departmentData:
-        val.departmentData && typeof val.departmentData === 'object'
-          ? val.departmentData
-          : currentLocal.departmentData || {},
+      departmentData: mergedDepartmentData,
       submissions:
         Array.isArray(val.submissions) && val.submissions.length > 0
           ? val.submissions
@@ -1396,6 +1624,18 @@ const startAppwriteSubscription = (
         Array.isArray(val.officialLetters) && val.officialLetters.length > 0
           ? val.officialLetters
           : currentLocal.officialLetters || [],
+      pageCorrespondenceLogs:
+        val.pageCorrespondenceLogs && typeof val.pageCorrespondenceLogs === 'object'
+          ? { ...(currentLocal.pageCorrespondenceLogs || {}), ...val.pageCorrespondenceLogs }
+          : currentLocal.pageCorrespondenceLogs || {},
+      pageSignatures:
+        val.pageSignatures && typeof val.pageSignatures === 'object'
+          ? { ...(currentLocal.pageSignatures || {}), ...val.pageSignatures }
+          : currentLocal.pageSignatures || {},
+      signatureActorControls:
+        val.signatureActorControls && typeof val.signatureActorControls === 'object'
+          ? { ...(currentLocal.signatureActorControls || {}), ...val.signatureActorControls }
+          : currentLocal.signatureActorControls || {},
       failedLoginAttempts: Array.isArray(val.failedLoginAttempts)
         ? val.failedLoginAttempts
         : currentLocal.failedLoginAttempts || [],
@@ -1420,7 +1660,10 @@ const startAppwriteSubscription = (
     };
 
     const sanitizedMerged = sanitizeAndDeduplicateAppData(mergedData);
-    saveToLocalStorage(sanitizedMerged);
+    const remoteTs = Number(val?._syncMeta?.timestamp || Date.now());
+    markCloudSynced(remoteTs);
+    saveToLocalStorage(sanitizedMerged, { fromRemote: true, remoteTimestamp: remoteTs });
+    currentLocalSnapshot = sanitizedMerged;
     onData(sanitizedMerged);
 
     currentDiagnostic = {
@@ -1569,6 +1812,23 @@ const startAppwriteSubscription = (
   };
 
   const bootstrapAndSubscribe = async () => {
+    // 1. Hydrate full snapshot from IndexedDB first (protects against 5MB localStorage limits)
+    const idbSnap = await readAppSnapshotFromIdb().catch(() => null);
+    if (disposed) return;
+    if (idbSnap?.data) {
+      const localHasFallbackFlag = Boolean((currentLocalSnapshot as any)?._hasCompactLocalFallback);
+      const idbIsNewer = idbSnap.savedAt > 0 && idbSnap.savedAt >= getLocalMutationTs();
+      if (localHasFallbackFlag || idbIsNewer) {
+        const sanitizedIdb = sanitizeAndDeduplicateAppData(idbSnap.data);
+        _cachedLocalData = sanitizedIdb;
+        currentLocalSnapshot = sanitizedIdb;
+        if (idbSnap.savedAt > getCloudSyncedTs()) {
+          markLocalDataDirty(idbSnap.savedAt);
+        }
+        onData(sanitizedIdb);
+      }
+    }
+
     await ensureAppwriteSession();
     if (disposed) return;
 
@@ -1584,23 +1844,28 @@ const startAppwriteSubscription = (
         if (fullData && !isUnresolvedManifestPayload(fullData)) {
           lastSeenSyncStamp = nextStamp;
           lastSeenDocUpdatedAt = String(docSnap?.$updatedAt || '');
-          handleRemoteData(fullData);
+          if (shouldProtectLocalOverRemote(fullData)) {
+            markConnectedStatus(currentLocalSnapshot);
+            void syncAppDataToAppwrite(currentLocalSnapshot);
+          } else {
+            handleRemoteData(fullData);
+          }
         } else {
-          markConnectedStatus(initialLocal);
+          markConnectedStatus(currentLocalSnapshot);
         }
       } else {
-        markConnectedStatus(initialLocal);
+        markConnectedStatus(currentLocalSnapshot);
       }
     } catch (err) {
       if (disposed) return;
       if (err instanceof AppwriteException && err.code === 404 && err.type === 'document_not_found') {
         try {
           await writeAppDataToAppwrite({
-            ...initialLocal,
+            ...currentLocalSnapshot,
             _syncMeta: { clientId: CLIENT_SESSION_ID, timestamp: Date.now() }
           });
           if (disposed) return;
-          markConnectedStatus(initialLocal);
+          markConnectedStatus(currentLocalSnapshot);
         } catch (seedErr) {
           if (disposed) return;
           const classified = classifyAppwriteError(seedErr);
@@ -1789,7 +2054,8 @@ let queuedAppwriteSyncData: AppData | null = null;
 let lastCompletedSyncFingerprint = '';
 
 const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
-  saveToLocalStorage(data);
+  const syncStartMutationTs = getLocalMutationTs();
+  saveToLocalStorage(data, { skipSanitize: true, skipDirtyMark: true });
 
   if (!isAppwriteDatabaseConfigured()) {
     currentDiagnostic = {
@@ -1807,7 +2073,7 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
       ...currentDiagnostic,
       status: 'offline',
       totalStudentsLocal: countStudentsInData(data),
-      errorMessage: 'ኢንተርኔት ተቋርጧል፤ መረጃው በLocal Storage ተቀምጧል።'
+      errorMessage: 'ኢንተርኔት ተቋርጧል፤ መረጃው በLocal Storage እና IndexedDB ተቀምጧል።'
     };
     activeSubscriptionHooks?.onStatusChange('offline', currentDiagnostic);
     return false;
@@ -1816,17 +2082,19 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
   const fingerprint = fastHashString(JSON.stringify({ ...data, _syncMeta: undefined }));
   if (
     fingerprint === lastCompletedSyncFingerprint &&
-    currentDiagnostic.status === 'connected'
+    currentDiagnostic.status === 'connected' &&
+    !hasUnsyncedLocalChanges()
   ) {
     activeSubscriptionHooks?.onStatusChange('connected', currentDiagnostic);
     return true;
   }
 
+  const syncTimestamp = Date.now();
   const payload = {
     ...data,
     _syncMeta: {
       clientId: CLIENT_SESSION_ID,
-      timestamp: Date.now()
+      timestamp: syncTimestamp
     }
   };
 
@@ -1882,6 +2150,9 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
     }
 
     lastCompletedSyncFingerprint = fingerprint;
+    if (!queuedAppwriteSyncData && getLocalMutationTs() <= syncStartMutationTs) {
+      markCloudSynced(Math.max(syncTimestamp, syncStartMutationTs));
+    }
     currentDiagnostic = {
       ...currentDiagnostic,
       status: 'connected',
@@ -1906,7 +2177,7 @@ const executeSingleAppwriteSync = async (data: AppData): Promise<boolean> => {
 };
 
 export const syncAppDataToAppwrite = async (data: AppData): Promise<boolean> => {
-  saveToLocalStorage(data);
+  saveToLocalStorage(data, { skipSanitize: true, skipDirtyMark: true });
 
   if (activeAppwriteSyncPromise) {
     queuedAppwriteSyncData = data;
@@ -1948,6 +2219,9 @@ const hasRecognizableAppFields = (obj: any): boolean => {
       obj.departmentData ||
       obj.submissions ||
       obj.officialLetters ||
+      obj.pageCorrespondenceLogs ||
+      obj.pageSignatures ||
+      obj.signatureActorControls ||
       obj.announcements ||
       obj.notificationSubscribers ||
       obj.pins ||
@@ -2122,6 +2396,18 @@ export const mergeImportedAppData = (
       submissions: Array.isArray(source.submissions) ? source.submissions : [],
       planDispatches: Array.isArray(source.planDispatches) ? source.planDispatches : [],
       officialLetters: Array.isArray(source.officialLetters) ? source.officialLetters : [],
+      pageCorrespondenceLogs:
+        source.pageCorrespondenceLogs && typeof source.pageCorrespondenceLogs === 'object'
+          ? source.pageCorrespondenceLogs
+          : {},
+      pageSignatures:
+        source.pageSignatures && typeof source.pageSignatures === 'object'
+          ? source.pageSignatures
+          : {},
+      signatureActorControls:
+        source.signatureActorControls && typeof source.signatureActorControls === 'object'
+          ? source.signatureActorControls
+          : {},
       failedLoginAttempts: Array.isArray(source.failedLoginAttempts) ? source.failedLoginAttempts : [],
       blockedBrowsers: Array.isArray(source.blockedBrowsers) ? source.blockedBrowsers : [],
       pageSettings:
@@ -2282,6 +2568,18 @@ export const mergeImportedAppData = (
       Array.isArray(source.officialLetters) && source.officialLetters.length > 0
         ? source.officialLetters
         : currentData.officialLetters || [],
+    pageCorrespondenceLogs:
+      source.pageCorrespondenceLogs && typeof source.pageCorrespondenceLogs === 'object'
+        ? { ...(currentData.pageCorrespondenceLogs || {}), ...source.pageCorrespondenceLogs }
+        : currentData.pageCorrespondenceLogs || {},
+    pageSignatures:
+      source.pageSignatures && typeof source.pageSignatures === 'object'
+        ? { ...(currentData.pageSignatures || {}), ...source.pageSignatures }
+        : currentData.pageSignatures || {},
+    signatureActorControls:
+      source.signatureActorControls && typeof source.signatureActorControls === 'object'
+        ? { ...(currentData.signatureActorControls || {}), ...source.signatureActorControls }
+        : currentData.signatureActorControls || {},
     failedLoginAttempts:
       Array.isArray(source.failedLoginAttempts) && source.failedLoginAttempts.length > 0
         ? source.failedLoginAttempts
@@ -2379,6 +2677,18 @@ export const importBackupJSON = (
         submissions: Array.isArray(source.submissions) ? source.submissions : [],
         planDispatches: Array.isArray(source.planDispatches) ? source.planDispatches : [],
         officialLetters: Array.isArray(source.officialLetters) ? source.officialLetters : [],
+        pageCorrespondenceLogs:
+          source.pageCorrespondenceLogs && typeof source.pageCorrespondenceLogs === 'object'
+            ? source.pageCorrespondenceLogs
+            : {},
+        pageSignatures:
+          source.pageSignatures && typeof source.pageSignatures === 'object'
+            ? source.pageSignatures
+            : {},
+        signatureActorControls:
+          source.signatureActorControls && typeof source.signatureActorControls === 'object'
+            ? source.signatureActorControls
+            : {},
         failedLoginAttempts: Array.isArray(source.failedLoginAttempts) ? source.failedLoginAttempts : [],
         blockedBrowsers: Array.isArray(source.blockedBrowsers) ? source.blockedBrowsers : [],
         pageSettings:

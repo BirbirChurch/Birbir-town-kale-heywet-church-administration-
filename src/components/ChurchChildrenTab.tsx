@@ -143,31 +143,74 @@ export interface SundaySchoolStudentMatch {
 export interface SundaySchoolIndexStructure {
   allStudentsList: { student: Student; className: string }[];
   exactMap: Map<string, { student: Student; className: string }>;
+  exactListMap: Map<string, { student: Student; className: string }[]>;
   firstTwoMap: Map<string, { student: Student; className: string }>;
+  firstTwoListMap: Map<string, { student: Student; className: string }[]>;
+  byLinkedMemberId: Map<number, { student: Student; className: string }>;
+  byMemberCode: Map<string, { student: Student; className: string }>;
 }
+
+export interface SundaySchoolMatchHints {
+  linkedMemberId?: number;
+  memberCode?: string;
+  chapel?: string;
+}
+
+const normalizeMatchCodeKey = (code?: string): string =>
+  String(code || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\-_/]+/g, '');
+
+const areChapelsCompatible = (chapelA?: string, chapelB?: string): boolean => {
+  const a = String(chapelA || '').trim();
+  const b = String(chapelB || '').trim();
+  if (!a || !b) return true;
+  return mapToOfficialChapel(a) === mapToOfficialChapel(b);
+};
 
 export const buildSundaySchoolIndex = (studentsByClass: { [className: string]: Student[] }): SundaySchoolIndexStructure => {
   const exactMap = new Map<string, { student: Student; className: string }>();
+  const exactListMap = new Map<string, { student: Student; className: string }[]>();
   const firstTwoMap = new Map<string, { student: Student; className: string }>();
+  const firstTwoListMap = new Map<string, { student: Student; className: string }[]>();
+  const byLinkedMemberId = new Map<number, { student: Student; className: string }>();
+  const byMemberCode = new Map<string, { student: Student; className: string }>();
   const allStudentsList: { student: Student; className: string }[] = [];
 
   Object.entries(studentsByClass || {}).forEach(([className, students]) => {
     if (Array.isArray(students)) {
       students.forEach((s) => {
         if (s && s.name && s.name.trim()) {
+          const entry = { student: s, className };
+          allStudentsList.push(entry);
+
+          if (typeof s.linkedMemberId === 'number' && !byLinkedMemberId.has(s.linkedMemberId)) {
+            byLinkedMemberId.set(s.linkedMemberId, entry);
+          }
+          const codeKey = normalizeMatchCodeKey(s.memberCode);
+          if (codeKey && !byMemberCode.has(codeKey)) {
+            byMemberCode.set(codeKey, entry);
+          }
+
           const norm = normalizeAmharicName(s.name);
           if (norm) {
-            const entry = { student: s, className };
-            allStudentsList.push(entry);
             if (!exactMap.has(norm)) {
               exactMap.set(norm, entry);
             }
+            const exactArr = exactListMap.get(norm);
+            if (exactArr) exactArr.push(entry);
+            else exactListMap.set(norm, [entry]);
+
             const parts = norm.split(' ').filter(Boolean);
             if (parts.length >= 2) {
               const two = `${parts[0]} ${parts[1]}`;
               if (!firstTwoMap.has(two)) {
                 firstTwoMap.set(two, entry);
               }
+              const twoArr = firstTwoListMap.get(two);
+              if (twoArr) twoArr.push(entry);
+              else firstTwoListMap.set(two, [entry]);
             }
           }
         }
@@ -175,20 +218,68 @@ export const buildSundaySchoolIndex = (studentsByClass: { [className: string]: S
     }
   });
 
-  return { allStudentsList, exactMap, firstTwoMap };
+  return {
+    allStudentsList,
+    exactMap,
+    exactListMap,
+    firstTwoMap,
+    firstTwoListMap,
+    byLinkedMemberId,
+    byMemberCode
+  };
 };
 
-// Match child name with Sunday School registry strictly by name - regardless of age differences
+// Match child/member with Sunday School registry by direct ID/code link or name (regardless of age differences)
 export const matchChildNameToSundaySchool = (
   childName: string,
-  index: SundaySchoolIndexStructure
+  index: SundaySchoolIndexStructure,
+  hints?: SundaySchoolMatchHints
 ): SundaySchoolStudentMatch | null => {
+  // 0a. Direct linkedMemberId match
+  if (hints?.linkedMemberId !== undefined && index.byLinkedMemberId) {
+    const idMatch = index.byLinkedMemberId.get(hints.linkedMemberId);
+    if (idMatch) {
+      return {
+        student: idMatch.student,
+        className: idMatch.className,
+        matchType: 'exact',
+        matchLabel: 'በመዝገብ መለያ ተገናኝቷል'
+      };
+    }
+  }
+
+  // 0b. Direct memberCode match
+  const codeKey = normalizeMatchCodeKey(hints?.memberCode);
+  if (codeKey && index.byMemberCode) {
+    const codeMatch = index.byMemberCode.get(codeKey);
+    if (codeMatch) {
+      return {
+        student: codeMatch.student,
+        className: codeMatch.className,
+        matchType: 'exact',
+        matchLabel: 'በአባል ኮድ ተገናኝቷል'
+      };
+    }
+  }
+
   if (!childName) return null;
   const normChild = normalizeAmharicName(childName);
   if (!normChild || normChild.length < 2) return null;
 
+  const pickBest = (candidates: { student: Student; className: string }[] | undefined) => {
+    if (!candidates || candidates.length === 0) return undefined;
+    if (hints?.chapel) {
+      const sameChapel = candidates.find(
+        (c) => c.student.chapel && areChapelsCompatible(hints.chapel, c.student.chapel)
+      );
+      if (sameChapel) return sameChapel;
+    }
+    return candidates.find((c) => areChapelsCompatible(hints?.chapel, c.student.chapel)) || candidates[0];
+  };
+
   // 1. Exact full name match (regardless of age)
-  const exact = index.exactMap.get(normChild);
+  const exactCandidates = index.exactListMap?.get(normChild);
+  const exact = pickBest(exactCandidates) || index.exactMap.get(normChild);
   if (exact) {
     return {
       student: exact.student,
@@ -202,8 +293,11 @@ export const matchChildNameToSundaySchool = (
   const childParts = normChild.split(' ').filter(Boolean);
   if (childParts.length >= 2) {
     const childTwo = `${childParts[0]} ${childParts[1]}`;
-    const twoMatch = index.firstTwoMap.get(childTwo);
-    if (twoMatch) {
+    const twoCandidates = index.firstTwoListMap?.get(childTwo);
+    const twoMatch = twoCandidates
+      ? twoCandidates.find((c) => areChapelsCompatible(hints?.chapel, c.student.chapel))
+      : index.firstTwoMap.get(childTwo);
+    if (twoMatch && areChapelsCompatible(hints?.chapel, twoMatch.student.chapel)) {
       return {
         student: twoMatch.student,
         className: twoMatch.className,
@@ -216,6 +310,7 @@ export const matchChildNameToSundaySchool = (
   // 3. Substring / Prefix match if at least 2 words (regardless of age)
   if (childParts.length >= 2) {
     for (const item of index.allStudentsList) {
+      if (!areChapelsCompatible(hints?.chapel, item.student.chapel)) continue;
       const normStudent = normalizeAmharicName(item.student.name);
       if (!normStudent) continue;
       const sParts = normStudent.split(' ').filter(Boolean);
@@ -683,22 +778,31 @@ export const ChurchChildrenTab: React.FC<ChurchChildrenTabProps> = ({
     return buildSundaySchoolIndex(studentsByClass);
   }, [studentsByClass]);
 
-  // 2. Identify Church Children enrollment status (strictly by name, regardless of age differences)
+  // 2. Identify Church Children enrollment status (by ID/code link or name, regardless of age differences)
   const churchChildrenWithStatus = useMemo(() => {
     return effectiveChurchChildren.map((child) => {
-      const match = matchChildNameToSundaySchool(child.name, sundaySchoolIndex);
+      const match = matchChildNameToSundaySchool(child.name, sundaySchoolIndex, {
+        linkedMemberId: child.linkedMemberId,
+        memberCode: child.memberCode,
+        chapel: child.chapel
+      });
+      const resolvedClass = match ? match.className : child.sundaySchoolClass || null;
       return {
         ...child,
-        isEnrolled: Boolean(match),
-        enrolledClass: match ? match.className : null,
+        isEnrolled: Boolean(match || child.sundaySchoolClass),
+        enrolledClass: resolvedClass,
         matchedStudent: match ? match.student : null,
-        matchTypeLabel: match ? match.matchLabel : null,
+        matchTypeLabel: match
+          ? match.matchLabel
+          : child.sundaySchoolClass
+          ? 'በቋቱ የተመዘገበ የሰንበት ክፍል'
+          : null,
         studentAge: match?.student?.age ?? null
       };
     });
   }, [effectiveChurchChildren, sundaySchoolIndex]);
 
-  // 3. Identify Sunday School students MISSING from Church Children Registry (strictly by name)
+  // 3. Identify Sunday School students MISSING from Church Children Registry (by ID/code or name)
   const missingFromChurchChildren = useMemo(() => {
     const missing: { student: Student; className: string }[] = [];
 
@@ -711,8 +815,22 @@ export const ChurchChildrenTab: React.FC<ChurchChildrenTabProps> = ({
       const normStudent = normalizeAmharicName(item.student.name);
       const studentParts = normStudent.split(' ').filter(Boolean);
       const studentTwo = studentParts.slice(0, 2).join(' ');
+      const studentCodeKey = normalizeMatchCodeKey(item.student.memberCode);
 
       const foundInChurch = effectiveChurchChildren.some((child) => {
+        if (
+          item.student.linkedMemberId !== undefined &&
+          child.linkedMemberId !== undefined &&
+          item.student.linkedMemberId === child.linkedMemberId
+        ) {
+          return true;
+        }
+        if (studentCodeKey && normalizeMatchCodeKey(child.memberCode) === studentCodeKey) {
+          return true;
+        }
+        if (!areChapelsCompatible(child.chapel, item.student.chapel)) {
+          return false;
+        }
         const normChild = normalizeAmharicName(child.name);
         if (normChild === normStudent) return true;
         const childParts = normChild.split(' ').filter(Boolean);

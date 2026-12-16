@@ -3,7 +3,7 @@
  * Prevents timestamp collision even when called many times in the same millisecond or inside tight CSV import loops.
  */
 
-import { AppData, Student, AbsenteeRecord, ChoirMember, SpiritualMember, Teacher, AnnualPlanItem, ChurchChild, ChurchGovernanceState, DepartmentWorkspaceData, MinistrySubmission, OfficialChurchLetterRecord, PlanDispatchItem, FailedLoginAttemptRecord, BlockedBrowserRule, ChurchAnnouncement, NotificationSubscriber, OrgUnitId, UnitLeaderRecord } from '../types';
+import { AppData, Student, AbsenteeRecord, ChoirMember, SpiritualMember, Teacher, AnnualPlanItem, ChurchChild, ChurchGovernanceState, DepartmentWorkspaceData, MinistrySubmission, OfficialChurchLetterRecord, PageCorrespondenceLetterRecord, PlanDispatchItem, FailedLoginAttemptRecord, BlockedBrowserRule, ChurchAnnouncement, NotificationSubscriber, OrgUnitId, UnitLeaderRecord } from '../types';
 import {
   CLASS_LIST,
   DEFAULT_ANNUAL_PLAN,
@@ -475,6 +475,10 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
             return checkedId !== tp?.id ? { ...tp, id: checkedId } : tp;
           })
         : undefined,
+      bibleSchoolUpperDistribution:
+        ws.bibleSchoolUpperDistribution && typeof ws.bibleSchoolUpperDistribution === 'object'
+          ? ws.bibleSchoolUpperDistribution
+          : undefined,
       childrenInternalBylaws:
         typeof ws.childrenInternalBylaws === 'string' ? ws.childrenInternalBylaws : undefined,
       childrenAcademicAwards: Array.isArray(ws.childrenAcademicAwards)
@@ -1207,6 +1211,36 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
     modified = true;
   }
 
+  const sanitizedPageCorrespondenceLogs: NonNullable<AppData['pageCorrespondenceLogs']> = {};
+  if (data.pageCorrespondenceLogs && typeof data.pageCorrespondenceLogs === 'object') {
+    Object.entries(data.pageCorrespondenceLogs).forEach(([pageKey, arr]) => {
+      if (!Array.isArray(arr)) {
+        modified = true;
+        return;
+      }
+      sanitizedPageCorrespondenceLogs[pageKey] = arr.map((item: PageCorrespondenceLetterRecord) => {
+        const checkedId = ensureUniqueId(item?.id);
+        const sanitizedSigs = Array.isArray(item?.letterSignatures)
+          ? item.letterSignatures.map((sig) => {
+              const sigId = ensureUniqueId(sig?.id);
+              return sigId !== sig?.id ? { ...sig, id: sigId } : sig;
+            })
+          : item?.letterSignatures;
+        if (checkedId !== item?.id || sanitizedSigs !== item?.letterSignatures) {
+          return { ...item, id: checkedId, letterSignatures: sanitizedSigs };
+        }
+        return item;
+      });
+    });
+  }
+
+  const sanitizedPageSignatures: NonNullable<AppData['pageSignatures']> =
+    data.pageSignatures && typeof data.pageSignatures === 'object' ? data.pageSignatures : {};
+  const sanitizedSignatureActorControls: NonNullable<AppData['signatureActorControls']> =
+    data.signatureActorControls && typeof data.signatureActorControls === 'object'
+      ? data.signatureActorControls
+      : {};
+
   // Sanitize weeklyAttendance & classSubjects to drop any non-Makoya..12th class keys
   const sanitizedWeeklyAttendance: AppData['weeklyAttendance'] = {};
   if (data.weeklyAttendance && typeof data.weeklyAttendance === 'object') {
@@ -1290,6 +1324,9 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
         planDispatches: sanitizedPlanDispatches,
         officialLetters: sanitizedOfficialLetters,
         governance: sanitizedGovernance,
+        pageCorrespondenceLogs: sanitizedPageCorrespondenceLogs,
+        pageSignatures: sanitizedPageSignatures,
+        signatureActorControls: sanitizedSignatureActorControls,
         failedLoginAttempts: sanitizedFailedLoginAttempts,
         blockedBrowsers: sanitizedBlockedBrowsers,
         pageSettings:

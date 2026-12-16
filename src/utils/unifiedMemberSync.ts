@@ -242,7 +242,71 @@ export function syncAllSectorsToChurchDatabase(
   }
 
   const originalMembers = Array.isArray(data.churchMembers) ? data.churchMembers : [];
-  const workingMembers: ChurchMember[] = [...originalMembers];
+
+  // Safely purge legacy phantom ChurchMembers that were previously auto-created solely
+  // from Children's Ministry / Sunday School registries (without creating any false deletions
+  // of real members, manual edits, family links, or adult sector records).
+  const CHILDREN_ONLY_AUTO_SOURCES = new Set<string>([
+    'students',
+    'churchChildren',
+    'childrenEvangelismRecords',
+    'childrenCompassionRecords',
+    'childrenAcademicAwards',
+    'choirMembers',
+    'spiritualMembers',
+    'rootPlanExecutionLogs'
+  ]);
+  const familyCodeRefCounts = new Map<string, number>();
+  originalMembers.forEach((m) => {
+    const fc = normalizeCodeForLookup(m.familyCode || m.memberCode);
+    if (fc) familyCodeRefCounts.set(fc, (familyCodeRefCounts.get(fc) || 0) + 1);
+  });
+
+  const removedPhantomIds = new Set<number>();
+  const removedPhantomCodes = new Set<string>();
+  const workingMembers: ChurchMember[] = [];
+  originalMembers.forEach((m) => {
+    const isAutoCreatedSheet = m.sheetName === 'ከዘርፎች በራስ-ሰር የተመዘገበ';
+    const links = Array.isArray(m.linkedSectorRecords) ? m.linkedSectorRecords : [];
+    const onlyChildrenSources =
+      links.length > 0 &&
+      links.every(
+        (rec) =>
+          CHILDREN_ONLY_AUTO_SOURCES.has(rec.sourceCollection) ||
+          (rec.sourceCollection === 'departmentMembers' && rec.sectorId === 'children_ministry')
+      );
+    const hasManualPersonalFields = Boolean(
+      m.relationToHead ||
+        m.maritalStatus ||
+        m.womenCategory ||
+        m.isBaptized !== undefined ||
+        m.takesLordsSupper !== undefined ||
+        m.paysTithe !== undefined ||
+        m.isYouth ||
+        m.youthMinistryRole ||
+        (m.evangelismStatus && m.evangelismStatus !== 'not_member') ||
+        (m.serviceRoles && m.serviceRoles.length > 0) ||
+        (m.spiritualCourses &&
+          m.spiritualCourses.some((c) => !/^ሰንበት\s*ት\/ቤት/i.test(String(c || '').trim())))
+    );
+    const ownFamKey = normalizeCodeForLookup(m.familyCode || m.memberCode);
+    const ownCodeKey = normalizeCodeForLookup(m.memberCode);
+    const hasSharedHousehold =
+      (ownFamKey ? (familyCodeRefCounts.get(ownFamKey) || 0) > 1 : false) ||
+      (ownCodeKey ? (familyCodeRefCounts.get(ownCodeKey) || 0) > 1 : false);
+
+    if (
+      isAutoCreatedSheet &&
+      onlyChildrenSources &&
+      !hasManualPersonalFields &&
+      !hasSharedHousehold
+    ) {
+      removedPhantomIds.add(m.id);
+      if (ownCodeKey) removedPhantomCodes.add(ownCodeKey);
+      return;
+    }
+    workingMembers.push(m);
+  });
 
   // O(N) Lookup Indexes
   const byId = new Map<number, number>();
@@ -300,7 +364,7 @@ export function syncAllSectorsToChurchDatabase(
   let matchedLinksCount = 0;
   let createdMembersCount = 0;
   let totalRecordsLinked = 0;
-  let membersArrayChanged = false;
+  let membersArrayChanged = removedPhantomIds.size > 0;
 
   const pickBestCandidate = (
     indices: number[],
@@ -832,7 +896,7 @@ export function syncAllSectorsToChurchDatabase(
         photoStorageKey: dm.photoStorageKey,
         photoName: dm.photoName,
         photoUpdatedAt: dm.photoUpdatedAt,
-        allowAutoCreate: true
+        allowAutoCreate: unitId !== 'children_ministry'
       });
       if (mId === null) return;
       matchedLinksCount += 1;
@@ -1174,7 +1238,7 @@ export function syncAllSectorsToChurchDatabase(
         gender: ce.gender,
         age: ce.age,
         parentName: ce.parentName,
-        allowAutoCreate: true
+        allowAutoCreate: false
       });
       if (mId === null) return;
       const totalPaid = Object.values(ce.monthlyPayments || {}).reduce(
@@ -1207,7 +1271,7 @@ export function syncAllSectorsToChurchDatabase(
         gender: cc.gender,
         age: cc.age,
         parentName: cc.parentName,
-        allowAutoCreate: true
+        allowAutoCreate: false
       });
       if (mId === null) return;
       const roleLabel =
@@ -1242,7 +1306,7 @@ export function syncAllSectorsToChurchDatabase(
         linkedMemberId: aw.linkedMemberId,
         memberCode: aw.memberCode,
         gender: aw.gender,
-        allowAutoCreate: true
+        allowAutoCreate: false
       });
       if (mId === null) return;
       matchedLinksCount += 1;
@@ -1530,7 +1594,7 @@ export function syncAllSectorsToChurchDatabase(
       photoStorageKey: cm.photoStorageKey,
       photoName: cm.photoName,
       photoUpdatedAt: cm.photoUpdatedAt,
-      allowAutoCreate: true
+      allowAutoCreate: false
     });
     if (mId === null) return;
     matchedLinksCount += 1;
@@ -1566,7 +1630,7 @@ export function syncAllSectorsToChurchDatabase(
       photoStorageKey: sp.photoStorageKey,
       photoName: sp.photoName,
       photoUpdatedAt: sp.photoUpdatedAt,
-      allowAutoCreate: true
+      allowAutoCreate: false
     });
     if (mId === null) return;
     matchedLinksCount += 1;
@@ -1607,7 +1671,7 @@ export function syncAllSectorsToChurchDatabase(
       photoStorageKey: c.photoStorageKey,
       photoName: c.photoName,
       photoUpdatedAt: c.photoUpdatedAt,
-      allowAutoCreate: true
+      allowAutoCreate: false
     });
     if (mId === null) return;
     matchedLinksCount += 1;
@@ -1629,12 +1693,39 @@ export function syncAllSectorsToChurchDatabase(
   });
 
   // 2e. Root Sunday School Students across ALL Academic Years
-  Object.entries(data.students || {}).forEach(([year, classesMap]) => {
+  // IMPORTANT: Sunday School students live strictly in Children's Ministry and NEVER
+  // auto-create new ChurchMember entries; when matched against existing ChurchMembers,
+  // their enrolled Sunday School class/book is attached onto the member's database record.
+  const ssClassByMemberId = new Map<
+    number,
+    { latestYearNum: number; latestYear: string; latestClass: string }
+  >();
+  const ssExactNameToClass = new Map<string, string>();
+  const ssTwoPartNameToClass = new Map<string, string>();
+
+  const sortedStudentYears = Object.entries(data.students || {}).sort(([yA], [yB]) => {
+    const nA = parseInt(yA, 10);
+    const nB = parseInt(yB, 10);
+    if (!Number.isNaN(nA) && !Number.isNaN(nB) && nA !== nB) return nA - nB;
+    return yA.localeCompare(yB);
+  });
+
+  sortedStudentYears.forEach(([year, classesMap]) => {
     if (!classesMap || typeof classesMap !== 'object') return;
+    const yearNum = parseInt(year, 10) || 0;
     Object.entries(classesMap).forEach(([className, list]) => {
       if (!Array.isArray(list)) return;
       const yrClassKey = `${year}|${className}`;
       list.forEach((st) => {
+        const normSt = normalizeAmharicSearchText(st?.name);
+        if (normSt) {
+          ssExactNameToClass.set(normSt, className);
+          const parts = normSt.split(' ').filter(Boolean);
+          if (parts.length >= 2) {
+            ssTwoPartNameToClass.set(`${parts[0]} ${parts[1]}`, className);
+          }
+        }
+
         const mId = resolveOrCreateMember({
           name: st.name,
           linkedMemberId: st.linkedMemberId,
@@ -1649,11 +1740,20 @@ export function syncAllSectorsToChurchDatabase(
           photoStorageKey: st.photoStorageKey,
           photoName: st.photoName,
           photoUpdatedAt: st.photoUpdatedAt,
-          allowAutoCreate: true
+          allowAutoCreate: false
         });
         if (mId === null) return;
         matchedLinksCount += 1;
         setNestedMatch(matchedSourceIds.students, yrClassKey, st.id, mId);
+
+        const prevSs = ssClassByMemberId.get(mId);
+        if (!prevSs || yearNum >= prevSs.latestYearNum) {
+          ssClassByMemberId.set(mId, {
+            latestYearNum: yearNum,
+            latestYear: year,
+            latestClass: className
+          });
+        }
 
         const totalScore = Number(st.total ?? (st.m1 + st.m2 + st.m3 + st.m4 + st.m5 + st.m6 + st.m7));
         addMemberActivity(mId, {
@@ -1684,7 +1784,7 @@ export function syncAllSectorsToChurchDatabase(
       performers.forEach((pName, pIdx) => {
         const mId = resolveOrCreateMember({
           name: pName,
-          allowAutoCreate: pName.split(/\s+/).length >= 2
+          allowAutoCreate: false
         });
         if (mId === null) return;
         addMemberActivity(mId, {
@@ -1966,6 +2066,22 @@ export function syncAllSectorsToChurchDatabase(
       itemChanged = true;
     }
 
+    const matchedSs = ssClassByMemberId.get(m.id);
+    const nextSsClass = matchedSs?.latestClass || undefined;
+    if (nextSsClass !== m.sundaySchoolClass) {
+      itemChanged = true;
+    }
+    const existingManualCourses = (m.spiritualCourses || []).filter(
+      (c) => !/^ሰንበት\s*ት\/ቤት\s*\(.+\)$/.test(String(c || '').trim())
+    );
+    const nextCoursesArr = matchedSs
+      ? [...existingManualCourses, `ሰንበት ት/ቤት (${matchedSs.latestClass})`]
+      : existingManualCourses;
+    const nextSpiritualCourses = nextCoursesArr.length > 0 ? nextCoursesArr : undefined;
+    if (!stringArraysEqual(m.spiritualCourses, nextSpiritualCourses)) {
+      itemChanged = true;
+    }
+
     const updatedMember: ChurchMember = itemChanged
       ? {
           ...m,
@@ -1985,6 +2101,8 @@ export function syncAllSectorsToChurchDatabase(
           photoStorageKey: nextPhotoKey,
           photoName: nextPhotoName,
           photoUpdatedAt: nextPhotoUpdatedAt,
+          sundaySchoolClass: nextSsClass,
+          spiritualCourses: nextSpiritualCourses,
           linkedSectorIds: nextSectorIds,
           linkedSectorRecords: nextRecords && nextRecords.length > 0 ? nextRecords : undefined
         }
@@ -2008,13 +2126,27 @@ export function syncAllSectorsToChurchDatabase(
     list: T[] | undefined,
     matchMap: Map<number, number>
   ): { next: T[] | undefined; changed: boolean } => {
-    if (!Array.isArray(list) || matchMap.size === 0) {
+    if (!Array.isArray(list) || (matchMap.size === 0 && removedPhantomIds.size === 0)) {
       return { next: list, changed: false };
     }
     let changed = false;
     const next = list.map((item) => {
       const targetId = matchMap.get(item.id);
-      if (targetId === undefined) return item;
+      if (targetId === undefined) {
+        const hadRemovedId =
+          item.linkedMemberId !== undefined && removedPhantomIds.has(item.linkedMemberId);
+        const itemCodeKey = normalizeCodeForLookup(item.memberCode);
+        const hadRemovedCode = Boolean(itemCodeKey && removedPhantomCodes.has(itemCodeKey));
+        if (hadRemovedId || hadRemovedCode) {
+          changed = true;
+          return {
+            ...item,
+            linkedMemberId: hadRemovedId ? undefined : item.linkedMemberId,
+            memberCode: hadRemovedCode ? undefined : item.memberCode
+          };
+        }
+        return item;
+      }
       const targetMember = finalMemberById.get(targetId);
       const targetCode = targetMember?.memberCode;
       if (
@@ -2045,27 +2177,56 @@ export function syncAllSectorsToChurchDatabase(
   );
   if (patchedSpiritual.changed) anySourceChanged = true;
 
-  // ChurchChildren (also carry familyCode)
+  const findSsClassByChildName = (rawName: string | undefined): string | undefined => {
+    const norm = normalizeAmharicSearchText(rawName);
+    if (!norm) return undefined;
+    const exact = ssExactNameToClass.get(norm);
+    if (exact) return exact;
+    const parts = norm.split(' ').filter(Boolean);
+    if (parts.length >= 2) {
+      return ssTwoPartNameToClass.get(`${parts[0]} ${parts[1]}`);
+    }
+    return undefined;
+  };
+
+  // ChurchChildren (carry familyCode + matched Sunday School class/book)
   let childrenChanged = false;
   const patchedChildren: ChurchChild[] | undefined = Array.isArray(data.churchChildren)
     ? data.churchChildren.map((c) => {
         const targetId = matchedSourceIds.churchChildren.get(c.id);
-        if (targetId === undefined) return c;
-        const tm = finalMemberById.get(targetId);
-        if (!tm) return c;
-        const nextCode = c.memberCode || tm.memberCode;
-        const nextFam = c.familyCode || tm.familyCode;
+        const tm = targetId !== undefined ? finalMemberById.get(targetId) : undefined;
+        const hadRemovedId =
+          targetId === undefined &&
+          c.linkedMemberId !== undefined &&
+          removedPhantomIds.has(c.linkedMemberId);
+        const cCodeKey = normalizeCodeForLookup(c.memberCode);
+        const hadRemovedCode =
+          targetId === undefined && Boolean(cCodeKey && removedPhantomCodes.has(cCodeKey));
+
+        const nextLinkedId =
+          targetId !== undefined ? targetId : hadRemovedId ? undefined : c.linkedMemberId;
+        const nextCode =
+          tm?.memberCode || (hadRemovedCode ? undefined : c.memberCode);
+        const nextFam =
+          tm?.familyCode || (hadRemovedCode ? undefined : c.familyCode);
+        const nextSsClass =
+          (targetId !== undefined ? ssClassByMemberId.get(targetId)?.latestClass : undefined) ||
+          findSsClassByChildName(c.name) ||
+          undefined;
+
         if (
-          c.linkedMemberId !== targetId ||
+          nextLinkedId !== c.linkedMemberId ||
           nextCode !== c.memberCode ||
-          nextFam !== c.familyCode
+          nextFam !== c.familyCode ||
+          nextSsClass !== c.sundaySchoolClass
         ) {
           childrenChanged = true;
           return {
             ...c,
-            linkedMemberId: targetId,
+            linkedMemberId: nextLinkedId,
             memberCode: nextCode,
-            familyCode: nextFam
+            familyCode: nextFam,
+            sundaySchoolClass: nextSsClass
           };
         }
         return c;
@@ -2076,15 +2237,16 @@ export function syncAllSectorsToChurchDatabase(
   // Students across years/classes
   let studentsChanged = false;
   let patchedStudents = data.students;
-  if (data.students && matchedSourceIds.students.size > 0) {
+  if (data.students && (matchedSourceIds.students.size > 0 || removedPhantomIds.size > 0)) {
     const nextYearsMap: AppData['students'] = { ...data.students };
     Object.entries(data.students).forEach(([year, classesMap]) => {
       if (!classesMap) return;
       let yearChanged = false;
       const nextClassMap: { [c: string]: Student[] } = { ...classesMap };
       Object.entries(classesMap).forEach(([clsName, list]) => {
-        const mMap = matchedSourceIds.students.get(`${year}|${clsName}`);
-        if (!mMap || mMap.size === 0) return;
+        if (!Array.isArray(list)) return;
+        const mMap =
+          matchedSourceIds.students.get(`${year}|${clsName}`) || new Map<number, number>();
         const patched = patchSimpleList<Student>(list, mMap);
         if (patched.changed && patched.next) {
           nextClassMap[clsName] = patched.next;
