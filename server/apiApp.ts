@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import nodemailer from 'nodemailer';
+import { GoogleGenAI } from '@google/genai';
 interface RateLimitBucket {
   count: number;
   resetAt: number;
@@ -3350,6 +3351,125 @@ export function createApiApp(): express.Express {
         error: tgLastErr
       }
     });
+  });
+
+  app.post('/api/letters/generate-body', async (req: Request, res: Response) => {
+    const allowed = checkRateLimit(getClientKey(req, 'letter-gen'), 40, 60_000);
+    if (!allowed) {
+      res.status(429).json({ ok: false, error: 'Too many requests' });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const subject = cleanText(body.subject, 240);
+    const keyPoint = typeof body.keyPoint === 'string' ? body.keyPoint.trim().slice(0, 1500) : '';
+    const sectorNameAm = cleanText(body.sectorNameAm, 120) || 'የቤተክርስቲያን አገልግሎት ክፍል';
+    const recipientAm = cleanText(body.recipientAm, 160) || 'ለሚመለከተው አካል';
+    const direction = body.direction === 'incoming' ? 'incoming' : 'outgoing';
+    const category = cleanText(body.category, 80) || 'መደበኛ ደብዳቤ';
+    const dateText = cleanText(body.dateText, 120);
+    const letterTypeLabel = cleanText(body.letterTypeLabel, 120);
+    const intentKind = cleanText(body.intentKind, 40) || 'general';
+    const requestedAmount = cleanText(body.requestedAmount, 100);
+    const purposeDetail = typeof body.purposeDetail === 'string' ? body.purposeDetail.trim().slice(0, 600) : '';
+    const eventDateOrPeriod = cleanText(body.eventDateOrPeriod, 160);
+    const eventLocation = cleanText(body.eventLocation, 160);
+    const participantsOrItemDetail = cleanText(body.participantsOrItemDetail, 240);
+    const sectorContextSummary =
+      typeof body.sectorContextSummary === 'string'
+        ? body.sectorContextSummary.trim().slice(0, 1200)
+        : '';
+    const linkedPlanTask = cleanText(body.linkedPlanTask, 240);
+    const planUnit = cleanText(body.planUnit, 80);
+    const planAnnualTarget = cleanText(body.planAnnualTarget, 100);
+    const planQuarterPeriod = cleanText(body.planQuarterPeriod, 100);
+    const planQuarterDone = cleanText(body.planQuarterDone, 100);
+    const planOwnerRole = cleanText(body.planOwnerRole, 120);
+
+    if (!subject && !keyPoint && !purposeDetail) {
+      res.status(400).json({ ok: false, error: 'Subject or keyPoint is required.' });
+      return;
+    }
+
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.json({ ok: false, source: 'unavailable' });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+      });
+
+      const systemInstruction = [
+        'አንተ የብርብር ከተማ አጥቢያ የኢትዮጵያ ቃለ ሕይወት ቤተ ክርስቲያን ልምድ ያለው የጽሕፈት ቤት እና የአስተዳደር ጸሐፊ ነህ።',
+        'ተጠቃሚው የሚሰጥህን ዋና ጉዳይ፣ የተሰጡ ዝርዝር ነጥቦች (ለምሳሌ የገንዘብ መጠን፣ ዓላማ፣ ጊዜ፣ ቦታ፣ ቁሳቁስ፣ እና ከዕቅዱ ጋር የተዛመዱ መለኪያዎች) እና በክፍሉ ሥር ያለውን ነባራዊ መረጃ ታሳቢ በማድረግ ሙሉ፣ የተደራጀ እና አሳማኝ ይፋዊ የአማርኛ ደብዳቤ አካል (body paragraphs ONLY) አዘጋጅ።',
+        'ጥብቅ መመሪያዎች፦',
+        '1. የደብዳቤውን አካል ብቻ (3 እስከ 4 የተሟሉ አንቀጾች) ጻፍ። የራስጌ (Letterhead)፣ "ቁጥር"፣ "ቀን"፣ "ለ፦"፣ "ጉዳዩ፦"፣ የፊርማ መስመር ወይም "ከሰላምታ ጋር" እና የጸሐፊ ስም አትድገም (እነዚህ በቅጹ ውስጥ ራሳቸው ስላሉ)።',
+        '2. ምንም Markdown (ኮከብ *፣ #፣ bullet list፣ ወይም [ባዶ ቅንፍ]) አትጠቀም። ንጹሕ እና ተከታታይ የአማርኛ አንቀጾችን ብቻ ጻፍ።',
+        '3. የገንዘብ/በጀት ጥያቄ ከሆነ የተጠቀሰውን የብር መጠንና የተዘጋጀበትን ዓላማ እንዲሁም የፋይናንስ ተጠያቂነትን በግልጽ አካትት። በክፍሉ ሥር የተሰጡ ነባራዊ መረጃዎች እና የዕቅድ መለኪያዎች ከቀረቡ ደብዳቤውን ለማጠናከር በተፈጥሮ አካትታቸው።',
+        '4. ተጠቃሚው ያልሰጠውን የውሸት ቁጥር፣ የውሸት ቀን ወይም የውሸት ስም አትፍጠር።'
+      ].join('\n');
+
+      const promptInput = [
+        `የደብዳቤው ዓይነት / አቅጣጫ: ${direction === 'incoming' ? 'ገቢ ደብዳቤ ማስተናገጃ/ምላሽ' : 'ወጪ ይፋዊ ደብዳቤ'}${letterTypeLabel ? ` (${letterTypeLabel})` : ''}`,
+        `የጉዳዩ ምድብ (Intent): ${intentKind}`,
+        `የላኪው/የሚመለከተው ክፍል: ${sectorNameAm}`,
+        `ተቀባይ / የላከው አካል: ${recipientAm}`,
+        `ምድብ: ${category}`,
+        dateText ? `ቀን: ${dateText}` : '',
+        `ዋና ርዕስ (Subject): ${subject || keyPoint || purposeDetail}`,
+        keyPoint ? `ዋና ቁልፍ ሃሳብ: ${keyPoint}` : '',
+        requestedAmount ? `የተጠየቀው የገንዘብ መጠን (ምን ያህል): ${requestedAmount}` : '',
+        purposeDetail ? `ዓላማ / የሚውልበት ተግባር (ለምን ዓላማ): ${purposeDetail}` : '',
+        linkedPlanTask ? `የዕቅዱ ዋና ተግባር: ${linkedPlanTask}` : '',
+        planUnit ? `መለኪያ (Unit): ${planUnit}` : '',
+        planAnnualTarget ? `የዓመቱ ዕቅድ ግብ: ${planAnnualTarget}` : '',
+        planQuarterDone ? `እስካሁን ክንውን: ${planQuarterDone}` : '',
+        (planQuarterPeriod || eventDateOrPeriod)
+          ? `ወቅት / ሩብ ዓመት / ጊዜ: ${planQuarterPeriod || eventDateOrPeriod}`
+          : '',
+        planOwnerRole ? `ኃላፊ / አስፈጻሚ: ${planOwnerRole}` : '',
+        eventLocation ? `ቦታ / አዳራሽ: ${eventLocation}` : '',
+        participantsOrItemDetail ? `ተሳታፊዎች / ቁሳቁስ / ባለጉዳይ: ${participantsOrItemDetail}` : '',
+        sectorContextSummary
+          ? `በ${sectorNameAm} ሥር የተመዘገቡ ነባራዊ መረጃዎች (ታሳቢ እንዲደረጉ): ${sectorContextSummary}`
+          : ''
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        system_instruction: systemInstruction,
+        input: promptInput,
+        store: false
+      });
+
+      const rawOutput =
+        typeof (interaction as { output_text?: string }).output_text === 'string'
+          ? (interaction as { output_text?: string }).output_text!.trim()
+          : '';
+
+      if (!rawOutput) {
+        res.json({ ok: false, source: 'empty' });
+        return;
+      }
+
+      const cleanedOutput = rawOutput
+        .replace(/^\s*[-*•]+\s+/gm, '')
+        .replace(/\*\*/g, '')
+        .trim();
+
+      res.json({ ok: true, bodyText: cleanedOutput, source: 'gemini' });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message.slice(0, 140) : 'Letter generation failed'
+      });
+    }
   });
 
   return app;

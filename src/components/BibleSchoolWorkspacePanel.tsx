@@ -28,10 +28,12 @@ import {
   FileJson,
   Calculator,
   Copy,
+  FileText,
   Landmark
 } from 'lucide-react';
 import {
   BibleSchoolCourseRecord,
+  BibleSchoolPaymentFormRecord,
   BibleSchoolProgram,
   BibleSchoolSemesterFeeDecision,
   BibleSchoolSemesterKey,
@@ -88,6 +90,10 @@ import {
 
 import { BibleSchoolUpperSplitPanel } from './BibleSchoolUpperSplitPanel';
 import {
+  BibleSchoolPaymentFormPanel,
+  PaymentFormExternalSeed
+} from './BibleSchoolPaymentFormPanel';
+import {
   buildUpperStructureReports,
   ensureUpperDistributionConfig,
   getEligibilityLabelAm,
@@ -100,6 +106,7 @@ export type BibleSchoolActiveMode =
   | 'teachers'
   | 'courses'
   | 'teacher_payments'
+  | 'payment_form'
   | 'upper_split';
 
 interface BibleSchoolWorkspacePanelProps {
@@ -111,6 +118,7 @@ interface BibleSchoolWorkspacePanelProps {
   courses?: BibleSchoolCourseRecord[];
   teacherRates?: BibleSchoolTeacherCourseRateConfig;
   teacherPayments?: BibleSchoolTeacherCoursePaymentRecord[];
+  paymentForms?: BibleSchoolPaymentFormRecord[];
   upperDistribution?: BibleSchoolUpperDistributionConfig;
   finances: DepartmentFinanceRecord[];
   churchMembers: ChurchMember[];
@@ -123,10 +131,12 @@ interface BibleSchoolWorkspacePanelProps {
   onSaveCourses?: (next: BibleSchoolCourseRecord[]) => void;
   onSaveTeacherRates?: (next: BibleSchoolTeacherCourseRateConfig) => void;
   onSaveTeacherPayments?: (next: BibleSchoolTeacherCoursePaymentRecord[]) => void;
+  onSavePaymentForms?: (next: BibleSchoolPaymentFormRecord[]) => void;
   onSaveUpperDistribution?: (next: BibleSchoolUpperDistributionConfig) => void;
   onAddFinanceEntry: (entry: Omit<DepartmentFinanceRecord, 'id'>) => void;
   onNavigateToFinanceLedger?: () => void;
   onNavigateMode?: (target: BibleSchoolActiveMode) => void;
+  paymentFormSeed?: PaymentFormExternalSeed | null;
 }
 
 const SEMESTER_OPTIONS: { key: BibleSchoolSemesterKey; labelAm: string; labelEn: string }[] = [
@@ -193,6 +203,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   courses = [],
   teacherRates,
   teacherPayments = [],
+  paymentForms = [],
   upperDistribution,
   finances,
   churchMembers,
@@ -205,13 +216,25 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   onSaveCourses,
   onSaveTeacherRates,
   onSaveTeacherPayments,
+  onSavePaymentForms,
   onSaveUpperDistribution,
   onAddFinanceEntry,
   onNavigateToFinanceLedger,
-  onNavigateMode
+  onNavigateMode,
+  paymentFormSeed = null
 }) => {
   const { lang, t, chapelLabel } = useLanguage();
   const rowPad = compactTables ? 'py-2' : 'py-2.5';
+  const [localPaymentFormSeed, setLocalPaymentFormSeed] =
+    useState<PaymentFormExternalSeed | null>(null);
+
+  const effectivePaymentFormSeed = useMemo(() => {
+    if (!localPaymentFormSeed) return paymentFormSeed;
+    if (!paymentFormSeed) return localPaymentFormSeed;
+    return localPaymentFormSeed.requestId >= paymentFormSeed.requestId
+      ? localPaymentFormSeed
+      : paymentFormSeed;
+  }, [localPaymentFormSeed, paymentFormSeed]);
 
   // ==================== SHARED FEE DECISION RESOLVER ====================
   const resolveDecidedFeeForStudent = (st: BibleSchoolStudentRecord): number => {
@@ -254,6 +277,9 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   const [programFilter, setProgramFilter] = useState<'all' | BibleSchoolProgram>('all');
   const [semesterFilter, setSemesterFilter] = useState<'all' | BibleSchoolSemesterKey>('all');
   const [studentChapelFilter, setStudentChapelFilter] = useState<string>('all');
+  const [studentPaymentFilter, setStudentPaymentFilter] = useState<
+    'all' | 'has_balance' | 'paid_full' | 'partial' | 'unpaid'
+  >('all');
   const [studentSearch, setStudentSearch] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState('');
 
@@ -292,12 +318,16 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     [students, upperDistribution, currentYear]
   );
 
-  // Quick Payment Modal
+  // Quick Payment Modal & Inline 1-Click Payment Controls
   const [payingStudent, setPayingStudent] = useState<BibleSchoolStudentRecord | null>(null);
   const [payAddAmount, setPayAddAmount] = useState('');
+  const [payCustomFeeTotal, setPayCustomFeeTotal] = useState('');
   const [payReceiptNo, setPayReceiptNo] = useState('');
   const [payDate, setPayDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [paySyncLedger, setPaySyncLedger] = useState(true);
+  const [inlinePayStudentId, setInlinePayStudentId] = useState<number | null>(null);
+  const [inlinePayAmount, setInlinePayAmount] = useState('');
+  const payAmountInputRef = useRef<HTMLInputElement>(null);
 
   // JSON / CSV / Excel Student Import Modal
   const importFileInputRef = useRef<HTMLInputElement>(null);
@@ -340,13 +370,43 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
       if (programFilter !== 'all' && st.program !== programFilter) return false;
       if (semesterFilter !== 'all' && st.semester !== semesterFilter) return false;
       if (studentChapelFilter !== 'all' && (st.chapel || '') !== studentChapelFilter) return false;
+
+      if (studentPaymentFilter !== 'all') {
+        const decided = resolveDecidedFeeForStudent(st);
+        const paid = Number(st.paidAmount) || 0;
+        const bal = Math.max(0, decided - paid);
+        const isFree = st.scholarshipStatus === 'ሙሉ ነጻ (Scholarship)';
+        if (studentPaymentFilter === 'has_balance' && (isFree || bal <= 0)) return false;
+        if (studentPaymentFilter === 'paid_full' && !(isFree || (decided > 0 && bal === 0))) {
+          return false;
+        }
+        if (studentPaymentFilter === 'partial' && (isFree || paid <= 0 || bal <= 0)) return false;
+        if (studentPaymentFilter === 'unpaid' && (isFree || paid > 0 || decided <= 0)) return false;
+      }
+
       if (q) {
         const hay = `${normalizeAmharicSearchText(st.name)} ${normalizeAmharicSearchText(st.studentCode || '')} ${normalizeAmharicSearchText(st.phone || '')} ${normalizeAmharicSearchText(st.chapel || '')}`;
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [students, programFilter, semesterFilter, studentChapelFilter, studentSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [students, programFilter, semesterFilter, studentChapelFilter, studentPaymentFilter, studentSearch, feeDecisions, currentYear]);
+
+  const filteredStudentTotals = useMemo(() => {
+    let decidedSum = 0;
+    let paidSum = 0;
+    let balanceSum = 0;
+    filteredStudents.forEach((st) => {
+      const d = resolveDecidedFeeForStudent(st);
+      const p = Number(st.paidAmount) || 0;
+      decidedSum += d;
+      paidSum += p;
+      balanceSum += Math.max(0, d - p);
+    });
+    return { decidedSum, paidSum, balanceSum };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredStudents, feeDecisions, currentYear]);
 
   const studentStats = useMemo(() => {
     let degreeTotal = 0;
@@ -357,6 +417,10 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     let diplomaFemale = 0;
     let totalDecidedFee = 0;
     let totalPaid = 0;
+    let withBalanceCount = 0;
+    let paidFullCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
 
     students.forEach((st) => {
       const isF = st.gender === 'ሴ';
@@ -369,8 +433,20 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
         if (isF) diplomaFemale += 1;
         else diplomaMale += 1;
       }
-      totalDecidedFee += resolveDecidedFeeForStudent(st);
-      totalPaid += Number(st.paidAmount) || 0;
+      const d = resolveDecidedFeeForStudent(st);
+      const p = Number(st.paidAmount) || 0;
+      const b = Math.max(0, d - p);
+      const isFree = st.scholarshipStatus === 'ሙሉ ነጻ (Scholarship)';
+      totalDecidedFee += d;
+      totalPaid += p;
+
+      if (isFree || (d > 0 && b === 0)) {
+        paidFullCount += 1;
+      } else if (b > 0) {
+        withBalanceCount += 1;
+        if (p > 0) partialCount += 1;
+        else unpaidCount += 1;
+      }
     });
 
     const remaining = Math.max(0, totalDecidedFee - totalPaid);
@@ -387,7 +463,11 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
       totalDecidedFee,
       totalPaid,
       remaining,
-      pct
+      pct,
+      withBalanceCount,
+      paidFullCount,
+      partialCount,
+      unpaidCount
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [students, feeDecisions, currentYear]);
@@ -498,18 +578,148 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setTimeout(() => setFeedbackBanner(''), 4000);
   };
 
+  const openQuickPayModalForStudent = (
+    st: BibleSchoolStudentRecord,
+    initialPreset?: 'full' | 'half' | 'custom'
+  ) => {
+    const decided = resolveDecidedFeeForStudent(st);
+    const paid = Number(st.paidAmount) || 0;
+    const bal = Math.max(0, decided - paid);
+    const halfTarget = Math.round(decided * 0.5);
+    const halfIncrement =
+      decided > 0
+        ? paid < halfTarget
+          ? halfTarget - paid
+          : Math.round(bal * 0.5)
+        : 0;
+
+    setPayingStudent(st);
+    setPayCustomFeeTotal(
+      typeof st.decidedFeeOverride === 'number'
+        ? String(st.decidedFeeOverride)
+        : decided > 0
+        ? String(decided)
+        : ''
+    );
+    if (initialPreset === 'half' && halfIncrement > 0) {
+      setPayAddAmount(String(halfIncrement));
+    } else if (initialPreset === 'custom') {
+      setPayAddAmount('');
+    } else {
+      setPayAddAmount(bal > 0 ? String(bal) : '');
+    }
+    setPayReceiptNo('');
+    setPayDate(new Date().toISOString().split('T')[0]);
+    setPaySyncLedger(true);
+    if (initialPreset === 'custom') {
+      setTimeout(() => payAmountInputRef.current?.focus(), 60);
+    }
+  };
+
+  const handleOneClickStudentPayment = (
+    st: BibleSchoolStudentRecord,
+    mode: 'full' | 'half' | 'custom',
+    customAmount?: number
+  ) => {
+    const decided = resolveDecidedFeeForStudent(st);
+    const paid = Number(st.paidAmount) || 0;
+    const bal = Math.max(0, decided - paid);
+
+    if ((mode === 'full' || mode === 'half') && decided <= 0) {
+      openQuickPayModalForStudent(st, mode);
+      return;
+    }
+
+    let addAmt = 0;
+    if (mode === 'full') {
+      if (bal <= 0) {
+        setFeedbackBanner(
+          t(
+            `✓ ${st.name} ሙሉ ክፍያውን ከዚህ በፊት ጨርሷል (ቀሪ 0 ብር)።`,
+            `✓ ${st.name} has already paid in full.`
+          )
+        );
+        setTimeout(() => setFeedbackBanner(''), 3500);
+        return;
+      }
+      addAmt = bal;
+    } else if (mode === 'half') {
+      if (bal <= 0) return;
+      const halfTotal = Math.round(decided * 0.5);
+      addAmt = paid < halfTotal ? halfTotal - paid : Math.round(bal * 0.5);
+      if (addAmt <= 0) addAmt = bal;
+    } else {
+      addAmt = Math.max(0, Number(customAmount) || 0);
+      if (addAmt <= 0) return;
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const updatedPaid = paid + addAmt;
+    const newBalance = Math.max(0, decided - updatedPaid);
+
+    onSaveStudents(
+      students.map((s) =>
+        s.id === st.id
+          ? {
+              ...s,
+              paidAmount: updatedPaid,
+              paymentDate: todayStr
+            }
+          : s
+      )
+    );
+
+    onAddFinanceEntry({
+      date: todayStr,
+      type: 'ገቢ',
+      category: 'የምዝገባና ወርሃዊ ክፍያ',
+      description: `${getProgramShort(st.program, 'am')} ተማሪ ${st.name} — ${getSemesterLabel(st.semester, 'am')} (${
+        mode === 'full' ? 'ሙሉ ክፍያ' : mode === 'half' ? 'ግማሽ ክፍያ' : 'የተወሰነ ክፍያ'
+      })`,
+      amount: addAmt,
+      receiptOrRef: st.studentCode || ''
+    });
+
+    setInlinePayStudentId(null);
+    setInlinePayAmount('');
+    setFeedbackBanner(
+      t(
+        `✓ ለ${st.name} ${addAmt.toLocaleString()} ብር (${
+          mode === 'full' ? 'ሙሉ' : mode === 'half' ? 'ግማሽ' : 'የተወሰነ'
+        }) ተመዝግቧል · ቀሪ ${newBalance.toLocaleString()} ብር።`,
+        `✓ Recorded ${addAmt.toLocaleString()} ETB for ${st.name} · Remaining: ${newBalance.toLocaleString()} ETB.`
+      )
+    );
+    setTimeout(() => setFeedbackBanner(''), 4500);
+  };
+
   const handleConfirmQuickPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!payingStudent) return;
     const addAmt = Number(payAddAmount) || 0;
     if (addAmt <= 0) return;
 
+    const currentDecided = resolveDecidedFeeForStudent(payingStudent);
+    const parsedOverride =
+      payCustomFeeTotal.trim() !== '' && Number(payCustomFeeTotal) >= 0
+        ? Number(payCustomFeeTotal)
+        : undefined;
+    const nextOverride =
+      parsedOverride !== undefined && parsedOverride !== currentDecided
+        ? parsedOverride
+        : payingStudent.decidedFeeOverride;
+
+    const effectiveDecided =
+      nextOverride !== undefined ? nextOverride : currentDecided;
     const updatedPaid = (Number(payingStudent.paidAmount) || 0) + addAmt;
+    const remainingAfter = Math.max(0, effectiveDecided - updatedPaid);
+
     onSaveStudents(
       students.map((s) =>
         s.id === payingStudent.id
           ? {
               ...s,
+              decidedFeeOverride: nextOverride,
               paidAmount: updatedPaid,
               receiptNumber: payReceiptNo.trim() || s.receiptNumber,
               paymentDate: payDate || s.paymentDate
@@ -531,12 +741,13 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
 
     setFeedbackBanner(
       t(
-        `✓ ለ${payingStudent.name} ${addAmt.toLocaleString()} ብር ክፍያ ተመዝግቧል${paySyncLedger ? ' (ወደ ገቢ መዝገብም ገብቷል)' : ''}።`,
-        `✓ Recorded ${addAmt.toLocaleString()} ETB payment for ${payingStudent.name}.`
+        `✓ ለ${payingStudent.name} ${addAmt.toLocaleString()} ብር ክፍያ ተመዝግቧል · ቀሪ ${remainingAfter.toLocaleString()} ብር${paySyncLedger ? ' (ወደ ገቢ መዝገብም ገብቷል)' : ''}።`,
+        `✓ Recorded ${addAmt.toLocaleString()} ETB payment for ${payingStudent.name} · Remaining: ${remainingAfter.toLocaleString()} ETB.`
       )
     );
     setPayingStudent(null);
     setPayAddAmount('');
+    setPayCustomFeeTotal('');
     setPayReceiptNo('');
     setTimeout(() => setFeedbackBanner(''), 4500);
   };
@@ -1315,6 +1526,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   const [courseSearch, setCourseSearch] = useState('');
   const [courseProgramFilter, setCourseProgramFilter] = useState<'all' | 'degree' | 'diploma' | 'both'>('all');
   const [courseSemesterFilter, setCourseSemesterFilter] = useState<'all' | BibleSchoolSemesterKey>('all');
+  const [courseYearFilter, setCourseYearFilter] = useState<string>('all');
 
   const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<number | null>(null);
@@ -1323,7 +1535,9 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   const [cTitleEn, setCTitleEn] = useState('');
   const [cProgram, setCProgram] = useState<'degree' | 'diploma' | 'both'>('degree');
   const [cYearLevel, setCYearLevel] = useState(YEAR_LEVEL_OPTIONS[0]);
+  const [cAcademicYear, setCAcademicYear] = useState(currentYear);
   const [cSemester, setCSemester] = useState<BibleSchoolSemesterKey>('sem1');
+  const [cSchedule, setCSchedule] = useState('');
   const [cCredits, setCCredits] = useState('3');
   const [cCategory, setCCategory] = useState(COURSE_CATEGORIES[0]);
   const [cInstructor, setCInstructor] = useState('');
@@ -1354,18 +1568,29 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     if (onSaveCourses) onSaveCourses(next);
   };
 
+  const courseYearOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(courses.map((c) => String(c.academicYear || '').trim()).filter(Boolean))
+      ).sort((a, b) => b.localeCompare(a)),
+    [courses]
+  );
+
   const filteredCourses = useMemo(() => {
     const q = normalizeAmharicSearchText(courseSearch);
     return courses.filter((c) => {
       if (courseProgramFilter !== 'all' && c.program !== courseProgramFilter) return false;
       if (courseSemesterFilter !== 'all' && c.semester !== courseSemesterFilter) return false;
+      if (courseYearFilter !== 'all' && String(c.academicYear || '').trim() !== courseYearFilter) {
+        return false;
+      }
       if (q) {
-        const hay = `${normalizeAmharicSearchText(c.title)} ${normalizeAmharicSearchText(c.titleEn || '')} ${normalizeAmharicSearchText(c.courseCode || '')} ${normalizeAmharicSearchText(c.category || '')} ${normalizeAmharicSearchText(c.instructorName || '')}`;
+        const hay = `${normalizeAmharicSearchText(c.title)} ${normalizeAmharicSearchText(c.titleEn || '')} ${normalizeAmharicSearchText(c.courseCode || '')} ${normalizeAmharicSearchText(c.sourceId || '')} ${normalizeAmharicSearchText(c.category || '')} ${normalizeAmharicSearchText(c.instructorName || '')} ${normalizeAmharicSearchText(c.schedule || '')} ${normalizeAmharicSearchText(c.academicYear || '')}`;
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [courses, courseProgramFilter, courseSemesterFilter, courseSearch]);
+  }, [courses, courseProgramFilter, courseSemesterFilter, courseYearFilter, courseSearch]);
 
   const courseStats = useMemo(() => {
     const degree = courses.filter((c) => c.program === 'degree').length;
@@ -1382,7 +1607,9 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setCTitleEn('');
     setCProgram(presetProgram);
     setCYearLevel(YEAR_LEVEL_OPTIONS[0]);
+    setCAcademicYear(courseYearFilter === 'all' ? currentYear : courseYearFilter);
     setCSemester('sem1');
+    setCSchedule('');
     setCCredits('3');
     setCCategory(COURSE_CATEGORIES[0]);
     setCInstructor('');
@@ -1398,7 +1625,9 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setCTitleEn(c.titleEn || '');
     setCProgram(c.program || 'degree');
     setCYearLevel(c.yearLevel || YEAR_LEVEL_OPTIONS[0]);
+    setCAcademicYear(c.academicYear || currentYear);
     setCSemester(c.semester || 'sem1');
+    setCSchedule(c.schedule || '');
     setCCredits(c.creditHours ? String(c.creditHours) : '3');
     setCCategory(c.category || COURSE_CATEGORIES[0]);
     setCInstructor(c.instructorName || '');
@@ -1410,14 +1639,19 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
   const handleSaveCourseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cTitle.trim()) return;
+    const prevCourse =
+      editingCourseId !== null ? courses.find((item) => item.id === editingCourseId) : undefined;
     const record: BibleSchoolCourseRecord = {
+      ...(prevCourse || {}),
       id: editingCourseId ?? generateUniqueId(),
       courseCode: cCode.trim() || undefined,
       title: cTitle.trim(),
       titleEn: cTitleEn.trim() || undefined,
       program: cProgram,
       yearLevel: cYearLevel,
+      academicYear: cAcademicYear.trim() || undefined,
       semester: cSemester,
+      schedule: cSchedule.trim() || undefined,
       creditHours: Math.max(0, Number(cCredits) || 0) || undefined,
       category: cCategory,
       instructorName: cInstructor.trim() || undefined,
@@ -1441,16 +1675,22 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     const XLSX = await import('xlsx');
     const rows = filteredCourses.map((c, idx) => ({
       'ተ.ቁ': idx + 1,
-      'የኮርስ ኮድ': c.courseCode || '-',
+      'የኮርስ ኮድ': c.courseCode || c.sourceId || '-',
       'የትምህርት ዓይነት': c.title,
       'English Title': c.titleEn || '-',
       'ፕሮግራም':
         c.program === 'both' ? 'ድግሪና ድፕሎማ' : c.program === 'degree' ? 'ድግሪ' : 'ድፕሎማ',
+      'ዓ/ም': c.academicYear || '-',
       'ደረጃ': c.yearLevel || '-',
       'ሰሚስተር': c.semester ? getSemesterLabel(c.semester, 'am') : '-',
+      'መርሐግብር': c.schedule || '-',
       'ክሬዲት': c.creditHours || 0,
       'ምድብ': c.category || '-',
-      'መምህር': c.instructorName || '-',
+      'መምህር': c.instructorName || 'አልተመደበም',
+      'ተማሪዎች (ውጤት/ጠቅላላ)':
+        c.enrolledStudentCount !== undefined
+          ? `${c.gradedStudentCount ?? 0}/${c.enrolledStudentCount}`
+          : '-',
       'ሁኔታ': c.status,
       'መግለጫ': c.description || '-'
     }));
@@ -1780,7 +2020,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
     setTpCourseCode(chosenCourse?.courseCode || '');
     setTpCourseTitle(chosenCourse?.title || '');
     setTpProgram(inferredProgram);
-    setTpAcademicYear(currentYear);
+    setTpAcademicYear(chosenCourse?.academicYear || currentYear);
     setTpSemester(chosenCourse?.semester || 'sem1');
     setTpCredits(creditsStr);
     setTpBasis(basis);
@@ -2193,6 +2433,88 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
               </div>
             </div>
 
+            {/* Payment Status & Remaining Balance ("ቀሪውንም ማያ") Filter Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 print:hidden">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    {
+                      id: 'all',
+                      label: t(`ሁሉም (${students.length})`, `All (${students.length})`),
+                      activeCls: 'bg-slate-900 text-white border-slate-900'
+                    },
+                    {
+                      id: 'has_balance',
+                      label: t(
+                        `ቀሪውን ማያ · ቀሪ ያለባቸው (${studentStats.withBalanceCount})`,
+                        `Remaining Due (${studentStats.withBalanceCount})`
+                      ),
+                      activeCls: 'bg-rose-700 text-white border-rose-700'
+                    },
+                    {
+                      id: 'paid_full',
+                      label: t(
+                        `ሙሉ ከፍለዋል (${studentStats.paidFullCount})`,
+                        `Paid Full (${studentStats.paidFullCount})`
+                      ),
+                      activeCls: 'bg-emerald-700 text-white border-emerald-700'
+                    },
+                    {
+                      id: 'partial',
+                      label: t(
+                        `ግማሽ / በከፊል (${studentStats.partialCount})`,
+                        `Half / Partial (${studentStats.partialCount})`
+                      ),
+                      activeCls: 'bg-amber-600 text-white border-amber-600'
+                    },
+                    {
+                      id: 'unpaid',
+                      label: t(
+                        `ያልከፈሉ (${studentStats.unpaidCount})`,
+                        `Unpaid (${studentStats.unpaidCount})`
+                      ),
+                      activeCls: 'bg-slate-700 text-white border-slate-700'
+                    }
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setStudentPaymentFilter(item.id)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap tabular-nums ${
+                      studentPaymentFilter === item.id
+                        ? item.activeCls
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums bg-stone-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                <span className="text-slate-600">
+                  {t('የተመረጡት የተከፈለ፦', 'Paid:')}{' '}
+                  <strong className="text-emerald-700">
+                    {filteredStudentTotals.paidSum.toLocaleString()} ብር
+                  </strong>
+                </span>
+                <span aria-hidden="true" className="text-slate-300">|</span>
+                <span className="text-slate-600">
+                  {t('ጠቅላላ ቀሪ፦', 'Total Remaining:')}{' '}
+                  <strong
+                    className={
+                      filteredStudentTotals.balanceSum > 0
+                        ? 'text-rose-700 font-extrabold'
+                        : 'text-emerald-700 font-extrabold'
+                    }
+                  >
+                    {filteredStudentTotals.balanceSum.toLocaleString()} ብር
+                  </strong>
+                </span>
+              </div>
+            </div>
+
             {/* Students Mobile/Tablet Card View (fits 100% inside viewport) */}
             <div className="lg:hidden space-y-2.5">
               {filteredStudents.length === 0 ? (
@@ -2278,42 +2600,120 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 print:hidden">
-                        <div className="text-[11px] text-slate-600">
-                          {getSemesterLabel(st.semester, lang)} · {st.academicYear} ·{' '}
-                          <span className="font-bold">{st.status}</span>
+                      <div className="space-y-2 pt-1.5 border-t border-slate-100 print:hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] text-slate-600">
+                            {getSemesterLabel(st.semester, lang)} · {st.academicYear} ·{' '}
+                            <span className="font-bold">{st.status}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {!isFree && bal > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOneClickStudentPayment(st, 'full')}
+                                  className="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-extrabold cursor-pointer"
+                                  title={t('በአንድ ጠቅታ ሙሉ ከፍለዋል ብሎ መዝግብ', '1-Click Paid in Full')}
+                                >
+                                  {t('ሙሉ ከፍለዋል', 'Paid Full')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOneClickStudentPayment(st, 'half')}
+                                  className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-extrabold cursor-pointer"
+                                  title={t('በአንድ ጠቅታ ግማሽ (50%) ከፍሏል ብሎ መዝግብ', '1-Click Paid Half')}
+                                >
+                                  {t('ግማሽ ከፍሏል', 'Paid Half')}
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (inlinePayStudentId === st.id) {
+                                  setInlinePayStudentId(null);
+                                  setInlinePayAmount('');
+                                } else {
+                                  setInlinePayStudentId(st.id);
+                                  setInlinePayAmount(bal > 0 ? String(bal) : '');
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[11px] font-bold cursor-pointer"
+                            >
+                              {t('የተወሰነ ብር', 'Custom')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openQuickPayModalForStudent(st)}
+                              className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer"
+                            >
+                              {t('ክፍያ', 'Pay')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditStudentModal(st)}
+                              className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer"
+                              title={t('አርትዕ', 'Edit')}
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onSaveStudents(students.filter((item) => item.id !== st.id))}
+                              className="p-1.5 rounded-lg bg-rose-50 text-rose-600 cursor-pointer"
+                              title={t('ሰርዝ', 'Delete')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPayingStudent(st);
-                              setPayAddAmount(bal > 0 ? String(bal) : '');
-                              setPayReceiptNo('');
-                              setPayDate(new Date().toISOString().split('T')[0]);
-                              setPaySyncLedger(true);
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold cursor-pointer"
-                          >
-                            {t('ክፍያ', 'Pay')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditStudentModal(st)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                            <span>{t('አርትዕ', 'Edit')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onSaveStudents(students.filter((item) => item.id !== st.id))}
-                            className="p-1.5 rounded-lg bg-rose-50 text-rose-600 cursor-pointer"
-                            title={t('ሰርዝ', 'Delete')}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+
+                        {inlinePayStudentId === st.id && (
+                          <div className="flex flex-wrap items-center gap-1.5 bg-blue-50/70 border border-blue-200 rounded-lg p-2">
+                            <input
+                              type="number"
+                              min="1"
+                              value={inlinePayAmount}
+                              onChange={(e) => setInlinePayAmount(e.target.value)}
+                              placeholder={t('የተወሰነ ብር...', 'Amount...')}
+                              className="w-28 px-2 py-1 rounded border border-blue-300 bg-white font-mono font-bold text-slate-900 tabular-nums"
+                            />
+                            <span className="text-[11px] font-bold text-slate-700 tabular-nums">
+                              {t('ቀሪ፦', 'Rem:')}{' '}
+                              <strong className="text-rose-700">
+                                {Math.max(
+                                  0,
+                                  decided - (paid + (Number(inlinePayAmount) || 0))
+                                ).toLocaleString()}{' '}
+                                ብር
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!inlinePayAmount || Number(inlinePayAmount) <= 0}
+                              onClick={() =>
+                                handleOneClickStudentPayment(
+                                  st,
+                                  'custom',
+                                  Number(inlinePayAmount)
+                                )
+                              }
+                              className="ml-auto px-2.5 py-1 rounded bg-blue-900 disabled:opacity-45 text-white font-extrabold cursor-pointer"
+                            >
+                              {t('መዝግብ', 'Save')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInlinePayStudentId(null);
+                                setInlinePayAmount('');
+                              }}
+                              className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -2449,46 +2849,155 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                             </div>
                           </td>
                           <td className={`px-2.5 ${rowPad} text-right sticky right-0 bg-white group-hover:bg-slate-50 border-l border-slate-100 print:hidden`}>
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPayingStudent(st);
-                                  setPayAddAmount(bal > 0 ? String(bal) : '');
-                                  setPayReceiptNo('');
-                                  setPayDate(new Date().toISOString().split('T')[0]);
-                                  setPaySyncLedger(true);
-                                }}
-                                className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                                title={t('የሰሚስተር ክፍያ መዝግብ', 'Record Fee Payment')}
-                              >
-                                {t('ክፍያ', 'Pay')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditStudentModal(st)}
-                                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
-                                title={t('አርትዕ', 'Edit')}
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onSaveStudents(students.filter((item) => item.id !== st.id))
-                                }
-                                className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer"
-                                title={t('ሰርዝ', 'Delete')}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            {inlinePayStudentId === st.id ? (
+                              <div className="inline-flex items-center gap-1 bg-blue-50 border border-blue-200 rounded-lg px-1.5 py-1">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  autoFocus
+                                  value={inlinePayAmount}
+                                  onChange={(e) => setInlinePayAmount(e.target.value)}
+                                  placeholder="ብር..."
+                                  className="w-20 px-1.5 py-0.5 rounded border border-blue-300 bg-white font-mono font-bold text-slate-900 text-right tabular-nums"
+                                />
+                                <span
+                                  className="text-[10px] font-bold text-rose-700 whitespace-nowrap tabular-nums"
+                                  title={t('ከክፍያ በኋላ ቀሪ', 'Remaining after payment')}
+                                >
+                                  {t('ቀሪ', 'Rem')}:{' '}
+                                  {Math.max(
+                                    0,
+                                    decided - (paid + (Number(inlinePayAmount) || 0))
+                                  ).toLocaleString()}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={!inlinePayAmount || Number(inlinePayAmount) <= 0}
+                                  onClick={() =>
+                                    handleOneClickStudentPayment(
+                                      st,
+                                      'custom',
+                                      Number(inlinePayAmount)
+                                    )
+                                  }
+                                  className="px-2 py-0.5 rounded bg-blue-900 disabled:opacity-45 text-white text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                                >
+                                  {t('አስገባ', 'Add')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInlinePayStudentId(null);
+                                    setInlinePayAmount('');
+                                  }}
+                                  className="p-0.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                                  title={t('ተው', 'Cancel')}
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1">
+                                {!isFree && bal > 0 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOneClickStudentPayment(st, 'full')}
+                                      className="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                                      title={t(
+                                        `በአንድ ጠቅታ ሙሉ (${bal.toLocaleString()} ብር) መዝግብ`,
+                                        '1-Click Paid in Full'
+                                      )}
+                                    >
+                                      {t('ሙሉ', 'Full')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOneClickStudentPayment(st, 'half')}
+                                      className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                                      title={t('በአንድ ጠቅታ ግማሽ (50%) መዝግብ', '1-Click Paid Half')}
+                                    >
+                                      {t('ግማሽ', 'Half')}
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInlinePayStudentId(st.id);
+                                    setInlinePayAmount(bal > 0 ? String(bal) : '');
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-900 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                                  title={t('የተወሰነ ብር በቀጥታ መጻፊያ', 'Enter custom Birr amount')}
+                                >
+                                  {t('የተወሰነ', 'Custom')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openQuickPayModalForStudent(st)}
+                                  className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+                                  title={t('ሙሉ የክፍያ መመዝገቢያ (ደረሰኝና ቀን)', 'Full Payment Modal')}
+                                >
+                                  {t('ክፍያ', 'Pay')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditStudentModal(st)}
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                                  title={t('አርትዕ', 'Edit')}
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onSaveStudents(students.filter((item) => item.id !== st.id))
+                                  }
+                                  className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer"
+                                  title={t('ሰርዝ', 'Delete')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
                     })
                   )}
                 </tbody>
+                {filteredStudents.length > 0 && (
+                  <tfoot className="bg-stone-100 border-t-2 border-slate-300 font-extrabold text-slate-900 text-xs">
+                    <tr>
+                      <td colSpan={5} className="px-2.5 py-2.5 text-right">
+                        {t(
+                          `ጠቅላላ (${filteredStudents.length} ተማሪዎች)፦`,
+                          `Total (${filteredStudents.length} students):`
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                        {filteredStudentTotals.decidedSum.toLocaleString()} ብር
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right tabular-nums text-emerald-800 whitespace-nowrap">
+                        {filteredStudentTotals.paidSum.toLocaleString()} ብር
+                      </td>
+                      <td
+                        className={`px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap ${
+                          filteredStudentTotals.balanceSum > 0
+                            ? 'text-rose-700'
+                            : 'text-emerald-800'
+                        }`}
+                      >
+                        {filteredStudentTotals.balanceSum.toLocaleString()} ብር
+                      </td>
+                      <td colSpan={2} className="px-2.5 py-2.5 text-[11px] text-slate-600 font-bold">
+                        {filteredStudentTotals.balanceSum > 0
+                          ? t('ቀሪ የሚጠበቅ ክፍያ', 'Remaining Balance Due')
+                          : t('ሁሉም ተከፍሏል', 'All Paid')}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>
@@ -3370,6 +3879,20 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                     </option>
                   ))}
                 </select>
+                {courseYearOptions.length > 0 && (
+                  <select
+                    value={courseYearFilter}
+                    onChange={(e) => setCourseYearFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold tabular-nums"
+                  >
+                    <option value="all">{t('ሁሉም ዓ/ም', 'All Academic Years')}</option>
+                    {courseYearOptions.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr} {t('ዓ/ም', 'E.C.')}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div className="relative min-w-[220px] flex-1 max-w-sm">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -3424,21 +3947,34 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                           </div>
                           {c.titleEn && <div className="text-[11px] text-slate-500">{c.titleEn}</div>}
                           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                            {c.courseCode ? `${c.courseCode} · ` : ''}
+                            {c.courseCode || c.sourceId ? `${c.courseCode || c.sourceId} · ` : ''}
                             {c.program === 'both' ? t('ድግሪና ድፕሎማ', 'Both') : getProgramShort(c.program, lang)}
-                            {c.yearLevel ? ` · ${c.yearLevel}` : ''}
+                            {c.academicYear ? ` · ${c.academicYear} ዓ/ም` : ''}
+                            {c.semester ? ` · ${getSemesterLabel(c.semester, lang)}` : ''}
                             {c.creditHours ? ` · ${c.creditHours} ${t('ክሬዲት', 'Cr')}` : ''}
                           </div>
+                          {c.schedule && (
+                            <div className="text-[11px] text-slate-600 mt-0.5">{c.schedule}</div>
+                          )}
                         </div>
                         <span className="text-[11px] font-bold text-slate-700 shrink-0">{c.status}</span>
                       </div>
-                      {(c.category || c.instructorName) && (
-                        <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-100">
-                          {c.category && <span>{c.category}</span>}
-                          {c.category && c.instructorName && <span> · </span>}
-                          {c.instructorName && (
-                            <span className="font-bold text-blue-900">
-                              {t('መምህር፦ ', 'Instructor: ')}{c.instructorName}
+                      {(c.category || c.instructorName || c.enrolledStudentCount !== undefined) && (
+                        <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            {c.category && <span>{c.category}</span>}
+                            {c.category && (c.instructorName || c.remarks) && <span> · </span>}
+                            {c.instructorName ? (
+                              <span className="font-bold text-blue-900">
+                                {t('መምህር፦ ', 'Instructor: ')}{c.instructorName}
+                              </span>
+                            ) : (
+                              <span className="font-bold text-amber-700">{t('መምህር አልተመደበም', 'Unassigned')}</span>
+                            )}
+                          </div>
+                          {c.enrolledStudentCount !== undefined && (
+                            <span className="text-[10px] font-bold text-slate-500 tabular-nums">
+                              {t('ውጤት፦', 'Graded:')} {c.gradedStudentCount ?? 0}/{c.enrolledStudentCount}
                             </span>
                           )}
                         </div>
@@ -3479,12 +4015,12 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                     <thead className="bg-slate-900 text-white">
                       <tr>
                         <th className="px-3 py-2.5 font-bold whitespace-nowrap">#</th>
-                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">{t('ኮድ', 'Code')}</th>
-                        <th className="px-3 py-2.5 font-bold">{t('የትምህርት ዓይነት / ምድብ', 'Course Title & Category')}</th>
-                        <th className="px-3 py-2.5 font-bold">{t('ፕሮግራም / ደረጃ', 'Program & Level')}</th>
+                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">{t('ኮድ / መለያ', 'Code / ID')}</th>
+                        <th className="px-3 py-2.5 font-bold">{t('የትምህርት ዓይነት / ምድብ', 'Course Title & Schedule')}</th>
+                        <th className="px-3 py-2.5 font-bold">{t('ፕሮግራም / ዓ/ም', 'Program & Term')}</th>
                         <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">{t('ክሬዲት', 'Credits')}</th>
                         <th className="px-3 py-2.5 font-bold">{t('መምህር', 'Instructor')}</th>
-                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">{t('ሁኔታ', 'Status')}</th>
+                        <th className="px-3 py-2.5 font-bold whitespace-nowrap">{t('ሁኔታ / ውጤት', 'Status & Grading')}</th>
                         <th className="px-3 py-2.5 font-bold text-right sticky right-0 bg-slate-900 print:hidden">{t('ተግባር', 'Actions')}</th>
                       </tr>
                     </thead>
@@ -3493,7 +4029,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                         <tr key={c.id} className="hover:bg-slate-50 group">
                           <td className={`px-3 ${rowPad} tabular-nums text-slate-500`}>{idx + 1}</td>
                           <td className={`px-3 ${rowPad} font-mono text-[11px] text-slate-700 whitespace-nowrap`}>
-                            {c.courseCode || '-'}
+                            {c.courseCode || c.sourceId || '-'}
                           </td>
                           <td className={`px-3 ${rowPad}`}>
                             <div className="font-bold text-slate-900">{c.title}</div>
@@ -3502,8 +4038,13 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                               {c.titleEn && c.category ? ' · ' : ''}
                               {c.category || ''}
                             </div>
+                            {c.schedule && (
+                              <div className="text-[10px] text-indigo-800 font-semibold mt-0.5">
+                                {c.schedule}
+                              </div>
+                            )}
                           </td>
-                          <td className={`px-3 ${rowPad}`}>
+                          <td className={`px-3 ${rowPad} whitespace-nowrap`}>
                             <div
                               className={`font-extrabold ${
                                 c.program === 'degree'
@@ -3516,7 +4057,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                               {c.program === 'both'
                                 ? t('ድግሪና ድፕሎማ', 'Both Programs')
                                 : getProgramShort(c.program, lang)}
-                              {c.yearLevel ? ` · ${c.yearLevel}` : ''}
+                              {c.academicYear ? ` · ${c.academicYear}` : c.yearLevel ? ` · ${c.yearLevel}` : ''}
                             </div>
                             {c.semester && (
                               <div className="text-[10px] text-slate-500">{getSemesterLabel(c.semester, lang)}</div>
@@ -3526,10 +4067,21 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                             {c.creditHours ? `${c.creditHours}` : '-'}
                           </td>
                           <td className={`px-3 ${rowPad} font-semibold text-slate-800`}>
-                            {c.instructorName || '-'}
+                            {c.instructorName ? (
+                              c.instructorName
+                            ) : (
+                              <span className="text-amber-700 font-bold text-[11px]">
+                                {t('አልተመደበም', 'Unassigned')}
+                              </span>
+                            )}
                           </td>
-                          <td className={`px-3 ${rowPad} text-[11px] font-bold text-slate-700 whitespace-nowrap`}>
-                            {c.status}
+                          <td className={`px-3 ${rowPad} text-[11px] whitespace-nowrap`}>
+                            <div className="font-bold text-slate-700">{c.status}</div>
+                            {c.enrolledStudentCount !== undefined && (
+                              <div className="text-[10px] text-slate-500 tabular-nums">
+                                {t('ውጤት፦', 'Graded:')} {c.gradedStudentCount ?? 0}/{c.enrolledStudentCount}
+                              </div>
+                            )}
                           </td>
                           <td className={`px-3 ${rowPad} text-right sticky right-0 bg-white group-hover:bg-slate-50 border-l border-slate-100 print:hidden`}>
                             <div className="inline-flex items-center gap-1">
@@ -3750,6 +4302,16 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 print:hidden">
+                {onNavigateMode && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateMode('payment_form')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>{t('የክፍያ / የወጪ ማዘዣ ቅጽ', 'Payment & Expense Order Form')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => openTeacherCoursePaymentModal()}
@@ -4081,6 +4643,24 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                                     {t('ሙሉ ክፈል', 'Pay')}
                                   </button>
                                 )}
+                                {onNavigateMode && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setLocalPaymentFormSeed({
+                                        requestId: Date.now(),
+                                        teacherPayment: p,
+                                        expenseType: 'teacher_payment'
+                                      });
+                                      onNavigateMode('payment_form');
+                                    }}
+                                    className="px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                    title={t('ለዚህ ክፍያ ማዘዣ ቅጽ አዘጋጅ', 'Open Payment Voucher for this payout')}
+                                  >
+                                    <FileText className="w-3 h-3" />
+                                    <span>{t('ቅጽ', 'Form')}</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => openTeacherCoursePaymentModal({ existing: p })}
@@ -4138,6 +4718,23 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
             setTimeout(() => setFeedbackBanner(''), 3500);
           }}
           onAddFinanceEntry={onAddFinanceEntry}
+        />
+      )}
+
+      {/* ===================== MODE 7: OFFICIAL PAYMENT & EXPENSE ORDER FORM VOUCHER ===================== */}
+      {mode === 'payment_form' && (
+        <BibleSchoolPaymentFormPanel
+          currentYear={currentYear}
+          forms={paymentForms}
+          teachers={teachers}
+          courses={courses}
+          teacherPayments={teacherPayments}
+          teacherRates={resolvedRateConfig}
+          churchMembers={churchMembers}
+          externalSeed={effectivePaymentFormSeed}
+          onSaveForms={(next) => onSavePaymentForms?.(next)}
+          onAddFinanceEntry={onAddFinanceEntry}
+          onNavigateToFinanceLedger={onNavigateToFinanceLedger}
         />
       )}
 
@@ -4347,7 +4944,64 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">{t('እስካሁን የተከፈለ (ብር)', 'Paid Amount (ETB)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700">
+                      {t('እስካሁን የተከፈለ (ብር)', 'Paid Amount (ETB)')}
+                    </label>
+                    {(() => {
+                      const modalFeeVal =
+                        stScholarship === 'ሙሉ ነጻ (Scholarship)'
+                          ? 0
+                          : stFeeOverride.trim() !== ''
+                          ? Math.max(0, Number(stFeeOverride) || 0)
+                          : resolveDecidedFeeForStudent({
+                              id: editingStudentId || 0,
+                              name: stName,
+                              gender: stGender,
+                              program: stProgram,
+                              yearLevel: stYearLevel,
+                              academicYear: stAcademicYear,
+                              semester: stSemester,
+                              studyMode: stStudyMode,
+                              scholarshipStatus: stScholarship,
+                              paidAmount: 0,
+                              status: stStatus
+                            });
+                      const currentPaidVal = Math.max(0, Number(stPaidAmount) || 0);
+                      const modalRemVal = Math.max(0, modalFeeVal - currentPaidVal);
+                      return (
+                        <div className="flex items-center gap-1">
+                          {modalFeeVal > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setStPaidAmount(String(modalFeeVal))}
+                                className="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-extrabold cursor-pointer"
+                              >
+                                {t('ሙሉ', 'Full')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStPaidAmount(String(Math.round(modalFeeVal * 0.5)))
+                                }
+                                className="px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-extrabold cursor-pointer"
+                              >
+                                {t('ግማሽ', 'Half')}
+                              </button>
+                            </>
+                          )}
+                          <span
+                            className={`text-[10px] font-extrabold tabular-nums ${
+                              modalRemVal > 0 ? 'text-rose-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {t('ቀሪ፦', 'Rem:')} {modalRemVal.toLocaleString()} ብር
+                          </span>
+                        </div>
+                      );
+                    })()}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -4490,87 +5144,220 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
       )}
 
       {/* ===================== MODAL: QUICK PAYMENT ===================== */}
-      {payingStudent && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
-            <div className="bg-emerald-900 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between shrink-0">
-              <h4 className="text-sm font-extrabold">
-                {t('የሰሚስተር ክፍያ መመዝገቢያ', 'Record Semester Fee Payment')}
-              </h4>
-              <button
-                type="button"
-                onClick={() => setPayingStudent(null)}
-                className="p-1 rounded-lg hover:bg-emerald-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleConfirmQuickPayment} className="p-4 sm:p-5 space-y-3 text-xs overflow-y-auto">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                <div className="font-extrabold text-slate-900">{payingStudent.name}</div>
-                <div className="text-slate-600 mt-0.5 tabular-nums">
-                  {getProgramShort(payingStudent.program, lang)} · {getSemesterLabel(payingStudent.semester, lang)} ·{' '}
-                  {t('የተከፈለ፦', 'Paid:')} {(payingStudent.paidAmount || 0).toLocaleString()} {t('ብር', 'ETB')}
-                </div>
-              </div>
+      {payingStudent && (() => {
+        const baseDecided = resolveDecidedFeeForStudent(payingStudent);
+        const modalDecided =
+          payCustomFeeTotal.trim() !== '' && !Number.isNaN(Number(payCustomFeeTotal))
+            ? Math.max(0, Number(payCustomFeeTotal))
+            : baseDecided;
+        const alreadyPaid = Number(payingStudent.paidAmount) || 0;
+        const currentRemaining = Math.max(0, modalDecided - alreadyPaid);
+        const halfTarget = Math.round(modalDecided * 0.5);
+        const halfPayIncrement =
+          modalDecided > 0
+            ? alreadyPaid < halfTarget
+              ? halfTarget - alreadyPaid
+              : Math.round(currentRemaining * 0.5)
+            : 0;
+        const typedAmt = Math.max(0, Number(payAddAmount) || 0);
+        const projectedPaid = alreadyPaid + typedAmt;
+        const projectedRemaining = Math.max(0, modalDecided - projectedPaid);
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">{t('የሚከፈለው የብር መጠን *', 'Payment Amount (ETB) *')}</label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={payAddAmount}
-                  onChange={(e) => setPayAddAmount(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-mono font-bold text-emerald-800"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">{t('ደረሰኝ ቁጥር', 'Receipt No.')}</label>
-                  <input
-                    type="text"
-                    value={payReceiptNo}
-                    onChange={(e) => setPayReceiptNo(e.target.value)}
-                    placeholder="REC-..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">{t('የክፍያ ቀን', 'Date')}</label>
-                  <DualDateInput value={payDate} onChange={setPayDate} />
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={paySyncLedger}
-                  onChange={(e) => setPaySyncLedger(e.target.checked)}
-                />
-                <span>{t('ወደ ትምህርት ቤቱ የገቢ መዝገብም በራስ-ሰር አስገባ', 'Automatically add to Income Ledger')}</span>
-              </label>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
+              <div className="bg-emerald-900 text-white px-4 sm:px-5 py-3.5 flex items-center justify-between shrink-0">
+                <h4 className="text-sm font-extrabold">
+                  {t('የሰሚስተር ክፍያ መመዝገቢያ', 'Record Semester Fee Payment')}
+                </h4>
                 <button
                   type="button"
                   onClick={() => setPayingStudent(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-emerald-800 cursor-pointer"
                 >
-                  {t('ተው', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold cursor-pointer"
-                >
-                  {t('ክፍያ አረጋግጥ', 'Confirm Payment')}
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+              <form onSubmit={handleConfirmQuickPayment} className="p-4 sm:p-5 space-y-3 text-xs overflow-y-auto">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                  <div>
+                    <div className="font-extrabold text-slate-900 text-sm">{payingStudent.name}</div>
+                    <div className="text-slate-600 mt-0.5">
+                      {getProgramShort(payingStudent.program, lang)} · {getSemesterLabel(payingStudent.semester, lang)} · {payingStudent.academicYear}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 tabular-nums">
+                    <div>
+                      <div className="text-[10px] text-slate-500 font-bold">{t('የተወሰነ', 'Decided Fee')}</div>
+                      <div className="font-extrabold text-slate-900">{modalDecided.toLocaleString()} ብር</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500 font-bold">{t('የተከፈለ', 'Paid')}</div>
+                      <div className="font-extrabold text-emerald-700">{alreadyPaid.toLocaleString()} ብር</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500 font-bold">{t('አሁን ቀሪ', 'Remaining')}</div>
+                      <div className={`font-extrabold ${currentRemaining > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {currentRemaining.toLocaleString()} ብር
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 1-Click Presets: ሙሉ ከፍለዋል / ግማሽ ከፍሏል / የተወሰነ ብር */}
+                <div className="space-y-1.5">
+                  <div className="font-bold text-slate-700">
+                    {t('በአንድ ጠቅታ የክፍያ ምርጫ፦', 'One-Click Payment Presets:')}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={currentRemaining <= 0}
+                      onClick={() => setPayAddAmount(String(currentRemaining))}
+                      className={`px-2 py-2 rounded-xl border text-center font-extrabold cursor-pointer transition disabled:opacity-45 tabular-nums ${
+                        currentRemaining > 0 && typedAmt === currentRemaining
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
+                      }`}
+                    >
+                      <div>{t('ሙሉ ከፍለዋል', 'Paid Full')}</div>
+                      <div className="text-[10px] opacity-85">
+                        {currentRemaining.toLocaleString()} ብር
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={halfPayIncrement <= 0}
+                      onClick={() => setPayAddAmount(String(halfPayIncrement))}
+                      className={`px-2 py-2 rounded-xl border text-center font-extrabold cursor-pointer transition disabled:opacity-45 tabular-nums ${
+                        halfPayIncrement > 0 && typedAmt === halfPayIncrement
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
+                      }`}
+                    >
+                      <div>{t('ግማሽ ከፍሏል', 'Paid Half')}</div>
+                      <div className="text-[10px] opacity-85">
+                        {halfPayIncrement.toLocaleString()} ብር
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayAddAmount('');
+                        setTimeout(() => payAmountInputRef.current?.focus(), 20);
+                      }}
+                      className="px-2 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-center font-extrabold cursor-pointer transition"
+                    >
+                      <div>{t('የተወሰነ ብር', 'Custom')}</div>
+                      <div className="text-[10px] opacity-85">{t('በእጅ መጻፊያ', 'Type Amount')}</div>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {t('የሚከፈለው የብር መጠን (መጻፊያ) *', 'Payment Amount (ETB) *')}
+                  </label>
+                  <input
+                    ref={payAmountInputRef}
+                    type="number"
+                    required
+                    min="1"
+                    value={payAddAmount}
+                    onChange={(e) => setPayAddAmount(e.target.value)}
+                    placeholder={t('የብር መጠን ይጻፉ...', 'Enter ETB amount...')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-mono font-extrabold text-sm text-emerald-800 tabular-nums"
+                  />
+                </div>
+
+                {baseDecided === 0 && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      {t('ጠቅላላ የተወሰነ ክፍያ (ቀሪ ለማስላት - አማራጭ)', 'Total Decided Fee (for Remaining Balance - Optional)')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={payCustomFeeTotal}
+                      onChange={(e) => setPayCustomFeeTotal(e.target.value)}
+                      placeholder={t('ምሳሌ፦ 2000', 'e.g. 2000')}
+                      className="w-full px-3 py-1.5 border border-slate-200 rounded-xl bg-slate-50 font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+
+                {/* Live Remaining Balance Preview ("ቀሪውንም ማያ") */}
+                <div
+                  className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 tabular-nums ${
+                    projectedRemaining === 0 && modalDecided > 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50/70 border-rose-200 text-rose-950'
+                  }`}
+                >
+                  <div>
+                    <div className="text-[10px] font-bold opacity-80">
+                      {t('ከዚህ ክፍያ በኋላ ቀሪውን ማያ፦', 'Remaining After This Payment:')}
+                    </div>
+                    <div className="font-extrabold text-sm">
+                      {projectedRemaining === 0 && modalDecided > 0
+                        ? t('✓ ሙሉ ከፍለዋል (0 ብር ቀሪ)', '✓ Paid in Full (0 ETB Left)')
+                        : `${projectedRemaining.toLocaleString()} ብር ቀሪ`}
+                    </div>
+                  </div>
+                  <div className="text-right text-[11px] font-bold">
+                    <div>{t('ጠቅላላ የተከፈለ፦', 'New Paid:')}</div>
+                    <div className="font-extrabold text-emerald-800">
+                      {projectedPaid.toLocaleString()} ብር
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">{t('ደረሰኝ ቁጥር', 'Receipt No.')}</label>
+                    <input
+                      type="text"
+                      value={payReceiptNo}
+                      onChange={(e) => setPayReceiptNo(e.target.value)}
+                      placeholder="REC-..."
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">{t('የክፍያ ቀን', 'Date')}</label>
+                    <DualDateInput value={payDate} onChange={setPayDate} />
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={paySyncLedger}
+                    onChange={(e) => setPaySyncLedger(e.target.checked)}
+                  />
+                  <span>{t('ወደ ትምህርት ቤቱ የገቢ መዝገብም በራስ-ሰር አስገባ', 'Automatically add to Income Ledger')}</span>
+                </label>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setPayingStudent(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold cursor-pointer"
+                  >
+                    {t('ተው', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold cursor-pointer"
+                  >
+                    {t('ክፍያ አረጋግጥ', 'Confirm Payment')}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ===================== MODAL: ADD/EDIT SEMESTER FEE DECISION ===================== */}
       {isFeeModalOpen && (
@@ -6371,6 +7158,29 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('የትምህርት ዓ/ም', 'Academic Year')}</label>
+                  <input
+                    type="text"
+                    value={cAcademicYear}
+                    onChange={(e) => setCAcademicYear(e.target.value)}
+                    placeholder="2019"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{t('መርሐግብር / ጊዜ', 'Schedule / Dates')}</label>
+                  <input
+                    type="text"
+                    value={cSchedule}
+                    onChange={(e) => setCSchedule(e.target.value)}
+                    placeholder={t('ለምሳሌ፦ መስከረም 11 – 25/2019', 'e.g., Meskerem 11 – 25/2019')}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
                   <label className="block font-bold text-slate-700 mb-1">{t('የተመደበ መምህር', 'Assigned Instructor')}</label>
                   <input
                     type="text"
@@ -6562,7 +7372,32 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                       <label className="block font-extrabold text-slate-800">
                         {t('ወይም የትምህርት/ኮርስ ዓይነቶች JSON እዚህ ይለጥፉ (Paste JSON)', 'Or paste Courses JSON')}
                       </label>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              setCourseImportLoading(true);
+                              setCourseImportError('');
+                              const res = await fetch('/assets/aistudio/birbir_courses_data_2026-12-12_071e719c.json');
+                              if (!res.ok) throw new Error('Failed to load catalog JSON');
+                              const rawText = await res.text();
+                              setCourseJsonInput(rawText);
+                              setCourseImportFileName('birbir_courses_data_2026-12-12_071e719c.json');
+                              setExcludedCourseRows([]);
+                            } catch {
+                              setCourseImportError(
+                                t('የብርብር ኮርሶች JSON ፋይልን መጫን አልተቻለም።', 'Could not load Birbir courses JSON file.')
+                              );
+                            } finally {
+                              setCourseImportLoading(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 text-[11px] font-bold cursor-pointer"
+                        >
+                          <FileJson className="w-3 h-3" />
+                          <span>{t('የብርብር 2018/2019 ኮርሶች (30)', 'Load Birbir 2018/2019 JSON')}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -6759,18 +7594,34 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                                     }
                                   />
                                 </td>
-                                <td className="px-2.5 py-2 font-mono text-slate-600">{crs.courseCode || '-'}</td>
+                                <td className="px-2.5 py-2 font-mono text-slate-600">
+                                  {crs.courseCode || crs.sourceId || '-'}
+                                </td>
                                 <td className="px-2.5 py-2 font-bold text-slate-900">
                                   {crs.title}
-                                  {crs.category && <div className="text-[10px] text-slate-500 font-normal">{crs.category}</div>}
+                                  {(crs.schedule || crs.category) && (
+                                    <div className="text-[10px] text-slate-500 font-normal">
+                                      {crs.schedule ? `${crs.schedule}${crs.category ? ' · ' : ''}` : ''}
+                                      {crs.category || ''}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="px-2 py-2 font-semibold">
-                                  {crs.program === 'both'
-                                    ? t('ሁለቱም', 'Both')
-                                    : getProgramShort(crs.program, lang)}
+                                  <div>
+                                    {crs.program === 'both'
+                                      ? t('ሁለቱም', 'Both')
+                                      : getProgramShort(crs.program, lang)}
+                                  </div>
+                                  {crs.academicYear && (
+                                    <div className="text-[10px] text-slate-500 font-normal tabular-nums">
+                                      {crs.academicYear} · {crs.semester ? getSemesterLabel(crs.semester, lang) : ''}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="px-2 py-2 text-right tabular-nums font-bold">{crs.creditHours || '-'}</td>
-                                <td className="px-2 py-2 text-slate-700">{crs.instructorName || '-'}</td>
+                                <td className="px-2 py-2 text-slate-700">
+                                  {crs.instructorName || t('አልተመደበም', 'Unassigned')}
+                                </td>
                                 <td className="px-2.5 py-2 font-bold text-[10px] text-indigo-800">
                                   {c.matchedExistingId ? t('ቀድሞ አለ', 'Existing') : t('አዲስ', 'New')}
                                 </td>
@@ -6910,7 +7761,7 @@ export const BibleSchoolWorkspacePanel: React.FC<BibleSchoolWorkspacePanelProps>
                       <option value="">{t('-- ከተመዘገቡ ኮርሶች ይምረጡ --', '-- Pick Registered Course --')}</option>
                       {courses.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.courseCode ? `[${c.courseCode}] ` : ''}{c.title} ({c.program === 'both' ? 'ሁለቱም' : getProgramShort(c.program, lang)})
+                          {c.program === 'both' ? t('ድግሪና ድፕሎማ', 'Both') : getProgramShort(c.program, lang)} - {c.courseCode ? `[${c.courseCode}] ` : ''}{c.title}
                         </option>
                       ))}
                     </select>

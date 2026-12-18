@@ -1,4 +1,5 @@
 import {
+  LetterPreparedSignatoryOption,
   OfficialSignatureRoleKey,
   OrgUnitId,
   PageLetterSignatureRecord,
@@ -10,12 +11,70 @@ import { getTodayIsoDate } from './ethiopianDate';
 
 export interface SignatureActorIdentity {
   isAdmin: boolean;
+  unitId?: OrgUnitId | null;
+  canFreelySelectLetterSignatory: boolean;
   scopeKey: string;
   labelAm: string;
   labelEn: string;
   roleKey?: OfficialSignatureRoleKey;
   defaultSignerName?: string;
 }
+
+export const PREPARED_LETTER_SIGNATORY_OPTIONS: Array<{
+  key: LetterPreparedSignatoryOption;
+  labelAm: string;
+  labelEn: string;
+  isLocalSituational: boolean;
+}> = [
+  {
+    key: 'sector_chairperson',
+    labelAm: 'የዘርፉ ሰብሳቢ',
+    labelEn: 'Sector Chairperson',
+    isLocalSituational: true
+  },
+  {
+    key: 'deputy_chairperson',
+    labelAm: 'ም/ሰብሳቢ',
+    labelEn: 'Deputy Chairperson',
+    isLocalSituational: true
+  },
+  {
+    key: 'sector_coordinator',
+    labelAm: 'የዘርፉ አስተባባሪ',
+    labelEn: 'Sector Coordinator',
+    isLocalSituational: true
+  },
+  {
+    key: 'church_chairperson',
+    labelAm: 'የቤተ ክርስቲያኒቱ ሰብሳቢ',
+    labelEn: 'Church Chairperson',
+    isLocalSituational: false
+  },
+  {
+    key: 'hr_officer',
+    labelAm: 'የሰው ኃብት',
+    labelEn: 'Human Resources',
+    isLocalSituational: false
+  },
+  {
+    key: 'spiritual_council',
+    labelAm: 'መንፈሳዊ ዘርፍ',
+    labelEn: 'Spiritual Council',
+    isLocalSituational: false
+  }
+];
+
+export const isUnrestrictedLetterSignatoryAuthority = (
+  currentUserRole: Role | null,
+  loggedInUnit: OrgUnitId | null
+): boolean => {
+  return (
+    currentUserRole === 'admin' ||
+    loggedInUnit === 'elders_council' ||
+    loggedInUnit === 'admin_finance' ||
+    loggedInUnit === 'spiritual_council'
+  );
+};
 
 export const OFFICIAL_SIGNATURE_ROLE_META: Array<{
   key: OfficialSignatureRoleKey;
@@ -92,9 +151,16 @@ export const resolveCurrentSignatureActor = (params: {
     unitLabelAm
   } = params;
 
+  const unrestrictedLetterSignatory = isUnrestrictedLetterSignatoryAuthority(
+    currentUserRole,
+    loggedInUnit
+  );
+
   if (currentUserRole === 'admin') {
     return {
       isAdmin: true,
+      unitId: loggedInUnit,
+      canFreelySelectLetterSignatory: true,
       scopeKey: 'admin',
       labelAm: 'ዋና አዲሚን (Super Admin)',
       labelEn: 'Super Admin',
@@ -105,6 +171,8 @@ export const resolveCurrentSignatureActor = (params: {
   if (currentUserRole === 'children_coordinator') {
     return {
       isAdmin: false,
+      unitId: 'children_ministry',
+      canFreelySelectLetterSignatory: false,
       scopeKey: 'role:children_coordinator',
       labelAm: 'የልጆች ዘርፍ አስተባባሪ',
       labelEn: "Children's Sector Coordinator",
@@ -115,6 +183,8 @@ export const resolveCurrentSignatureActor = (params: {
   if (currentUserRole === 'youth_coordinator') {
     return {
       isAdmin: false,
+      unitId: 'youth_ministry',
+      canFreelySelectLetterSignatory: false,
       scopeKey: 'role:youth_coordinator',
       labelAm: 'የወጣቶች ዘርፍ አስተባባሪ',
       labelEn: 'Youth Sector Coordinator',
@@ -125,6 +195,8 @@ export const resolveCurrentSignatureActor = (params: {
   if (currentUserRole === 'teacher') {
     return {
       isAdmin: false,
+      unitId: 'children_ministry',
+      canFreelySelectLetterSignatory: false,
       scopeKey: `teacher:${loggedInTeacherId || 'unknown'}`,
       labelAm: loggedInTeacherName ? `መምህር (${loggedInTeacherName})` : 'የሰንበት ት/ቤት መምህር',
       labelEn: loggedInTeacherName ? `Teacher (${loggedInTeacherName})` : 'Sunday School Teacher',
@@ -135,6 +207,8 @@ export const resolveCurrentSignatureActor = (params: {
   if (loggedInChapel) {
     return {
       isAdmin: false,
+      unitId: loggedInUnit,
+      canFreelySelectLetterSignatory: false,
       scopeKey: `chapel:${loggedInChapel}`,
       labelAm: `${loggedInChapel} መሪ`,
       labelEn: `${loggedInChapel} Leader`
@@ -157,9 +231,17 @@ export const resolveCurrentSignatureActor = (params: {
 
   return {
     isAdmin: false,
+    unitId: loggedInUnit,
+    canFreelySelectLetterSignatory: unrestrictedLetterSignatory,
     scopeKey: loggedInUnit ? `unit:${loggedInUnit}` : 'leader:unknown',
-    labelAm: roleMeta?.labelAm || unitLabelAm || 'የዘርፍ / ክፍል መሪ',
-    labelEn: roleMeta?.labelEn || 'Unit Leader',
+    labelAm:
+      loggedInUnit === 'admin_finance'
+        ? 'የሰው ኃብት / አስተዳደርና ፋይናንስ'
+        : roleMeta?.labelAm || unitLabelAm || 'የዘርፍ / ክፍል መሪ',
+    labelEn:
+      loggedInUnit === 'admin_finance'
+        ? 'HR / Admin & Finance'
+        : roleMeta?.labelEn || 'Unit Leader',
     roleKey: mappedRole
   };
 };

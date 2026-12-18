@@ -38,6 +38,10 @@ import {
   syncHRPhonesFromChurchMembers
 } from './hrMemberMatcher';
 import { syncMissionariesToHR } from './missionaryHrSync';
+import {
+  DEFAULT_BIBLE_SCHOOL_COURSES,
+  DEFAULT_BIBLE_SCHOOL_TEACHERS
+} from '../constants/bibleSchoolDefaultCourses';
 import { normalizeAmharicSearchText } from './amharicSearchAndChapel';
 import { syncAllSectorsToChurchDatabase } from './unifiedMemberSync';
 
@@ -475,6 +479,12 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
             return checkedId !== tp?.id ? { ...tp, id: checkedId } : tp;
           })
         : undefined,
+      bibleSchoolPaymentForms: Array.isArray(ws.bibleSchoolPaymentForms)
+        ? ws.bibleSchoolPaymentForms.map((pf) => {
+            const checkedId = ensureUniqueId(pf?.id);
+            return checkedId !== pf?.id ? { ...pf, id: checkedId } : pf;
+          })
+        : undefined,
       bibleSchoolUpperDistribution:
         ws.bibleSchoolUpperDistribution && typeof ws.bibleSchoolUpperDistribution === 'object'
           ? ws.bibleSchoolUpperDistribution
@@ -518,7 +528,9 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
       adminHrMinistersV3Seeded: ws.adminHrMinistersV3Seeded === true ? true : undefined,
       adminHrMinistersV4Seeded: ws.adminHrMinistersV4Seeded === true ? true : undefined,
       adminHrMinistersV5Seeded: ws.adminHrMinistersV5Seeded === true ? true : undefined,
-      sectorLeadersDefaultSeeded: ws.sectorLeadersDefaultSeeded === true ? true : undefined
+      sectorLeadersDefaultSeeded: ws.sectorLeadersDefaultSeeded === true ? true : undefined,
+      bibleSchoolCourses2019Seeded: ws.bibleSchoolCourses2019Seeded === true ? true : undefined,
+      bibleSchoolTeachers2019Seeded: ws.bibleSchoolTeachers2019Seeded === true ? true : undefined
     };
   });
 
@@ -1124,6 +1136,70 @@ export const sanitizeAndDeduplicateAppData = (data: AppData): AppData => {
     };
     modified = true;
   });
+
+  // Non-destructive seeding of Birbir Bible School 2018-2019 official courses (30) and instructors (11)
+  const curBibleSchool = sanitizedDepartmentData.bible_school;
+  if (
+    !curBibleSchool ||
+    !curBibleSchool.bibleSchoolCourses2019Seeded ||
+    !curBibleSchool.bibleSchoolTeachers2019Seeded
+  ) {
+    const baseBibleSchool = curBibleSchool || createEmptyDepartmentWorkspaceData();
+    const existingCourses = Array.isArray(baseBibleSchool.bibleSchoolCourses)
+      ? baseBibleSchool.bibleSchoolCourses
+      : [];
+    const existingTeachers = Array.isArray(baseBibleSchool.bibleSchoolTeachers)
+      ? baseBibleSchool.bibleSchoolTeachers
+      : [];
+
+    let nextCourses = existingCourses;
+    if (!curBibleSchool?.bibleSchoolCourses2019Seeded) {
+      const existingSourceIds = new Set(
+        existingCourses.map((c) => String(c.sourceId || '').trim()).filter(Boolean)
+      );
+      const existingCompositeKeys = new Set(
+        existingCourses.map(
+          (c) =>
+            `${normalizeAmharicSearchText(c.title)}|${c.program}|${String(c.academicYear || '').trim()}|${c.semester || ''}`
+        )
+      );
+      const missingCourses = DEFAULT_BIBLE_SCHOOL_COURSES.filter((dc) => {
+        if (dc.sourceId && existingSourceIds.has(dc.sourceId)) return false;
+        const key = `${normalizeAmharicSearchText(dc.title)}|${dc.program}|${String(dc.academicYear || '').trim()}|${dc.semester || ''}`;
+        return !existingCompositeKeys.has(key);
+      }).map((dc) => ({
+        ...dc,
+        id: ensureUniqueId(dc.id)
+      }));
+      nextCourses = [...existingCourses, ...missingCourses];
+    }
+
+    let nextTeachers = existingTeachers;
+    if (!curBibleSchool?.bibleSchoolTeachers2019Seeded) {
+      const existingTeacherKeys = new Set(
+        existingTeachers
+          .map((t) => stripEthiopianHonorificTitles(t.name) || normalizeAmharicSearchText(t.name))
+          .filter(Boolean)
+      );
+      const missingTeachers = DEFAULT_BIBLE_SCHOOL_TEACHERS.filter((dt) => {
+        const key = stripEthiopianHonorificTitles(dt.name) || normalizeAmharicSearchText(dt.name);
+        return key ? !existingTeacherKeys.has(key) : true;
+      }).map((dt) => ({
+        ...dt,
+        id: ensureUniqueId(dt.id)
+      }));
+      nextTeachers = [...existingTeachers, ...missingTeachers];
+    }
+
+    sanitizedDepartmentData.bible_school = {
+      ...baseBibleSchool,
+      bibleSchoolCourses: nextCourses,
+      bibleSchoolTeachers: nextTeachers,
+      bibleSchoolCourses2019Seeded: true,
+      bibleSchoolTeachers2019Seeded: true
+    };
+    modified = true;
+  }
 
   // 10c. Sanitize submissions array
   const sanitizedSubmissions: MinistrySubmission[] = Array.isArray(data.submissions)

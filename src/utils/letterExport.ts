@@ -8,6 +8,7 @@ import {
 import { formatDualDateText } from './ethiopianDate';
 import { getSafeFontCaptureOptions } from './exportToImage';
 import { getHRCategoryLabel } from './missionaryHrSync';
+import churchLogoImg from '../assets/church-logo.jpg';
 
 export const OFFICIAL_LETTER_TYPE_LABELS: Record<
   OfficialLetterType,
@@ -47,24 +48,95 @@ export const ISSUER_OFFICE_LABELS: Record<
   spiritual_council: {
     am: 'መንፈሳዊ ዘርፍ',
     en: 'Spiritual Sector',
-    code: 'መን'
+    code: 'መን/ዘርፍ'
   },
   admin_finance: {
     am: 'አስተዳደርና ፋይናንስ ዘርፍ',
     en: 'Administration & Finance Sector',
-    code: 'አስ'
+    code: 'አስ/ፋይ'
   },
   elders_council: {
     am: 'የሽማግሌዎች / የስራ አስፈጻሚ ጉባኤ',
     en: 'Executive / Elders Council',
-    code: 'ስአ'
+    code: 'ሽ/ጉባኤ'
   },
   joint_spiritual_admin: {
     am: 'መንፈሳዊ ዘርፍ እና አስተዳደርና ፋይናንስ',
     en: 'Joint Spiritual Sector & Admin/Finance',
-    code: 'መን-አስ'
+    code: 'መን/አስ'
   }
 };
+
+export const PAGE_SCOPE_LETTER_ABBREVIATIONS: Record<string, string> = {
+  'unit:general_assembly': 'ጠ/ጉባኤ',
+  'unit:auditor': 'ኦዲተር',
+  'unit:elders_council': 'ሽ/ጉባኤ',
+  'unit:office': 'ጽ/ቤት',
+  'unit:holistic_community': 'ሁ/ማ/አገ',
+  'unit:development': 'ል/ዘርፍ',
+  'unit:admin_finance': 'አስ/ፋይ',
+  'unit:spiritual_council': 'መን/ዘርፍ',
+  'unit:evangelism': 'ወን/አገ',
+  'unit:deacons': 'ዲ/አገ',
+  'unit:women_ministry': 'ሴ/አገ',
+  'unit:youth_ministry': 'ወጣ/አገ',
+  'unit:children_ministry': 'ልጆ/አገ',
+  'unit:chapels_dept': 'ቻፕሎች',
+  'unit:love_compassion': 'ፍ/ርኅራሄ',
+  'unit:bible_school': 'መ/ቅ/ት/ቤት',
+  'unit:rehoboth_school': 'ርኆ/ት/ቤት',
+  'unit:men_fellowship': 'ወን/መተ',
+  'unit:women_fellowship': 'ሴ/መተ',
+  'unit:youth_children_dev_et1004': 'ኢት1004',
+  'admin:overview': 'ዋ/አዲሚን',
+  'admin:familyDirectory': 'ቤተ/መዝ',
+  'admin:sectorGuidelines': 'መመሪያ',
+  'admin:communityHub': 'መልእ/ማዕ',
+  'admin:securityMonitor': 'ደህንነት',
+  'admin:planDispatch': 'ዕቅድ',
+  'admin:pinManage': 'ፒን',
+  'admin:churchStats': 'ስታቲስቲክስ'
+};
+
+export function getSectorAbbreviationForLetterNo(
+  pageScopeKey?: string,
+  pageLabelAm?: string
+): string {
+  const key = String(pageScopeKey || '').trim();
+  if (key && PAGE_SCOPE_LETTER_ABBREVIATIONS[key]) {
+    return PAGE_SCOPE_LETTER_ABBREVIATIONS[key];
+  }
+
+  if (key.startsWith('chapel:')) {
+    const chapelRaw = key.slice('chapel:'.length).trim();
+    const cleanedChapel = chapelRaw
+      .replace(/ቻፕል/g, '')
+      .replace(/chapel/gi, '')
+      .replace(/\s+/g, '')
+      .trim();
+    if (cleanedChapel) return `${cleanedChapel}/ቻ`;
+  }
+
+  const label = String(pageLabelAm || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/—.*$/g, '')
+    .replace(/\bገጽ\b/g, '')
+    .replace(/^የ/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!label) return 'ቤተ/ክ';
+
+  const words = label
+    .split(/\s+/)
+    .map((w) => w.replace(/^የ/, '').trim())
+    .filter(Boolean);
+
+  if (words.length >= 2) {
+    return words.map((w) => Array.from(w)[0] || '').filter(Boolean).join('/');
+  }
+  return Array.from(words[0] || label).slice(0, 8).join('');
+}
 
 export const SIGNATORY_ROLE_LABELS: Record<
   OfficialLetterSignatoryRole,
@@ -75,10 +147,30 @@ export const SIGNATORY_ROLE_LABELS: Record<
     titleAm: 'የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን ሰብሳቢ',
     en: 'Current Church Chairperson'
   },
+  deputy_chairperson: {
+    am: 'ም/ሰብሳቢ',
+    titleAm: 'የብርብር ከተማ ቃለ ሕይወት ቤተ ክርስቲያን ም/ሰብሳቢ',
+    en: 'Deputy Chairperson'
+  },
+  sector_chairperson: {
+    am: 'የዘርፉ ሰብሳቢ',
+    titleAm: 'የዘርፉ ሰብሳቢ',
+    en: 'Sector Chairperson'
+  },
+  sector_coordinator: {
+    am: 'የዘርፉ አስተባባሪ',
+    titleAm: 'የዘርፉ አስተባባሪ',
+    en: 'Sector Coordinator'
+  },
   spiritual_pastor: {
     am: 'ሰብሳቢ በሌለበት — በመንፈሳዊ ዘርፍ ያለው መጋቢ',
     titleAm: 'የመንፈሳዊ ዘርፍ መጋቢ (ሰብሳቢ በሌለበት)',
-    en: 'Spiritual Sector Pastor (Acting in Chairperson Absence)'
+    en: 'Spiritual Sector Pastor'
+  },
+  hr_officer: {
+    am: 'የሰው ኃብት (HR)',
+    titleAm: 'የሰው ኃብትና አስተዳደር ዘርፍ',
+    en: 'Human Resources'
   }
 };
 
@@ -111,19 +203,27 @@ export function getDefaultSubjectLineAm(letter: Partial<OfficialChurchLetterReco
 export function suggestNextLetterNumber(
   issuerOffice: OfficialLetterIssuerOffice,
   existingLetters: OfficialChurchLetterRecord[],
-  year: string
+  year: string,
+  customSectorAbbr?: string
 ): string {
-  const officeCode = ISSUER_OFFICE_LABELS[issuerOffice]?.code || 'ቤ/ክ';
+  const sectorAbbr =
+    (customSectorAbbr && customSectorAbbr.trim()) ||
+    ISSUER_OFFICE_LABELS[issuerOffice]?.code ||
+    'ቤተ/ክ';
   const cleanYear = String(year || '2019').trim();
-  const prefix = `ብከቃሕቤ/${officeCode}/`;
   let maxSeq = 0;
 
   existingLetters.forEach((ltr) => {
-    const numStr = String(ltr.letterNumber || '');
+    const numStr = String(ltr.letterNumber || '').trim();
     if (!numStr.includes(cleanYear)) return;
-    const match = numStr.match(/\/(\d{1,5})\//);
-    if (match) {
-      const parsed = parseInt(match[1], 10);
+
+    const dashYearSeq = numStr.match(/-(\d{4})-(\d{1,5})\s*$/);
+    const slashSeqYear = numStr.match(/\/(\d{1,5})\/\d{4}\s*$/);
+    const legacySlash = numStr.match(/\/(\d{1,5})\//);
+
+    const parsedStr = dashYearSeq?.[2] || slashSeqYear?.[1] || legacySlash?.[1];
+    if (parsedStr) {
+      const parsed = parseInt(parsedStr, 10);
       if (Number.isFinite(parsed) && parsed > maxSeq) {
         maxSeq = parsed;
       }
@@ -131,7 +231,7 @@ export function suggestNextLetterNumber(
   });
 
   const nextSeq = String(maxSeq + 1).padStart(3, '0');
-  return `${prefix}${nextSeq}/${cleanYear}`;
+  return `ብቃሕቤክ-${sectorAbbr}-${cleanYear}-${nextSeq}`;
 }
 
 export function formatFamilyMemberNarrativeSentence(
@@ -238,9 +338,8 @@ export function generateDefaultLetterParagraphs(
     ISSUER_OFFICE_LABELS[(letter.issuerOffice || 'spiritual_council') as OfficialLetterIssuerOffice]
       ?.am || 'መንፈሳዊ ዘርፍ';
   const signatoryLabel =
-    letter.signatoryRole === 'spiritual_pastor'
-      ? 'የመንፈሳዊ ዘርፍ መጋቢ'
-      : 'የቤተክርስቲያኒቱ ሰብሳቢ';
+    (letter.signatoryRole && SIGNATORY_ROLE_LABELS[letter.signatoryRole]?.titleAm) ||
+    'የቤተክርስቲያኒቱ ሰብሳቢ';
 
   const familyParagraph = buildChurchFamilyNarrativeParagraph(letter);
 
@@ -448,10 +547,30 @@ const escapeHtml = (value: string | undefined | null): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-export function exportOfficialLetterToWord(
+async function getChurchLogoDataUrl(): Promise<string> {
+  try {
+    if (typeof churchLogoImg === 'string' && churchLogoImg.startsWith('data:')) {
+      return churchLogoImg;
+    }
+    const resp = await fetch(churchLogoImg);
+    const blob = await resp.blob();
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () =>
+        resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return '';
+  }
+}
+
+export async function exportOfficialLetterToWord(
   letter: OfficialChurchLetterRecord,
   paragraphs?: string[]
-): void {
+): Promise<void> {
+  const logoDataUrl = await getChurchLogoDataUrl();
   const bodyParagraphs =
     paragraphs && paragraphs.length > 0 ? paragraphs : getResolvedLetterParagraphs(letter);
   const dualDate = formatDualDateText(letter.issueDate);
@@ -462,6 +581,26 @@ export function exportOfficialLetterToWord(
     letter.signatoryTitle?.trim() ||
     SIGNATORY_ROLE_LABELS[letter.signatoryRole]?.titleAm ||
     'የቤተክርስቲያኒቱ ሰብሳቢ';
+  const extraSignatoryLabels: Record<string, string> = {
+    sector_chairperson: 'የዘርፉ ሰብሳቢ',
+    deputy_chairperson: 'ም/ሰብሳቢ',
+    sector_coordinator: 'የዘርፉ አስተባባሪ',
+    church_chairperson: 'የቤተ ክርስቲያኒቱ ሰብሳቢ',
+    hr_officer: 'የሰው ኃብት',
+    spiritual_council: 'መንፈሳዊ ዘርፍ'
+  };
+  const coSignatoriesHtml = (letter.designatedSignatoryRoles || [])
+    .map(
+      (roleKey) =>
+        `<div style="margin-top:14pt;text-align:right;">
+          <p style="text-align:right;margin:0;">______________________________</p>
+          <p style="text-align:right;margin:2pt 0 0 0;font-size:9.5pt;font-weight:bold;color:#334155;">${escapeHtml(
+            extraSignatoryLabels[roleKey] || roleKey
+          )}</p>
+        </div>`
+    )
+    .join('');
+  const showStampBox = letter.letterOrigin !== 'internal';
 
   // Pure narrative prose Word document — ZERO tables anywhere inside any letter.
   const htmlDoc = `<!DOCTYPE html>
@@ -487,10 +626,17 @@ export function exportOfficialLetterToWord(
 </head>
 <body>
   <div class="WordSection1">
-    <div style="text-align:center;border-bottom:2.5pt solid #1e3a8a;padding-bottom:8pt;margin-bottom:14pt;">
-      <div style="font-size:15pt;font-weight:bold;color:#1e3a8a;">የኢትዮጵያ ቃለ ሕይወት ቤተ ክርስቲያን</div>
-      <div style="font-size:13pt;font-weight:bold;color:#0f172a;">የብርብር ከተማ አጥቢያ ቃለ ሕይወት ቤተ ክርስቲያን</div>
-      <div style="font-size:9.5pt;color:#475569;">Birbir Town Kale Heywet Church · ${escapeHtml(officeAm)}</div>
+    <div style="border-bottom:2.5pt solid #1e3a8a;padding-bottom:8pt;margin-bottom:14pt;overflow:hidden;">
+      ${
+        logoDataUrl
+          ? `<img src="${logoDataUrl}" width="64" height="64" style="float:left;width:64px;height:64px;border-radius:10px;border:1.5pt solid #fcd34d;margin-right:10pt;" alt="Church Logo" />`
+          : ''
+      }
+      <div style="text-align:center;">
+        <div style="font-size:15pt;font-weight:bold;color:#1e3a8a;">የኢትዮጵያ ቃለ ሕይወት ቤተ ክርስቲያን</div>
+        <div style="font-size:13pt;font-weight:bold;color:#0f172a;">የብርብር ከተማ አጥቢያ ቃለ ሕይወት ቤተ ክርስቲያን</div>
+        <div style="font-size:9.5pt;color:#475569;">Birbir Town Kale Heywet Church · ${escapeHtml(officeAm)}</div>
+      </div>
     </div>
 
     <p style="text-align:right;margin:0 0 2pt 0;font-size:10.5pt;">
@@ -530,15 +676,20 @@ export function exportOfficialLetterToWord(
       <p style="text-align:right;margin:0 0 22pt 0;">ከሰላምታ ጋር</p>
       <p style="text-align:right;margin:0;">______________________________</p>
       <p style="text-align:right;margin:2pt 0 0 0;font-weight:bold;color:#0f172a;">${escapeHtml(letter.signatoryName || '____________________')}</p>
-      <p style="text-align:right;margin:0 0 14pt 0;font-size:9.5pt;color:#334155;">${escapeHtml(signatoryTitleAm)}</p>
+      <p style="text-align:right;margin:0 0 10pt 0;font-size:9.5pt;color:#334155;">${escapeHtml(signatoryTitleAm)}</p>
+      ${coSignatoriesHtml}
       ${
         letter.preparedByName
-          ? `<p style="margin:0 0 6pt 0;font-size:9.5pt;color:#475569;"><b>ደብዳቤውን ያዘጋጀው፦</b> ${escapeHtml(letter.preparedByName)}</p>`
+          ? `<p style="margin:10pt 0 6pt 0;font-size:9.5pt;color:#475569;"><b>ደብዳቤውን ያዘጋጀው፦</b> ${escapeHtml(letter.preparedByName)}</p>`
           : ''
       }
-      <div style="border:1pt dashed #94a3b8;width:130pt;height:44pt;text-align:center;line-height:44pt;font-size:9pt;color:#64748b;">
+      ${
+        showStampBox
+          ? `<div style="border:1pt dashed #94a3b8;width:130pt;height:44pt;text-align:center;line-height:44pt;font-size:9pt;color:#64748b;">
         የቤተክርስቲያን ማህተም
-      </div>
+      </div>`
+          : ''
+      }
     </div>
   </div>
 </body>

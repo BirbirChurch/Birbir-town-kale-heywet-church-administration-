@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Lock, Mail, PenTool } from 'lucide-react';
 import {
   AppData,
@@ -12,6 +12,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { PageCorrespondenceLogPanel } from './PageCorrespondenceLogPanel';
 import { OFFICIAL_SIGNATURE_ROLES, PageSignaturesPanel } from './PageSignaturesPanel';
 import { SignatureActorIdentity } from '../utils/signaturePermissions';
+import { extractSectorLetterContext } from '../utils/sectorContextExtractor';
 
 interface PageCorrespondenceAndSignaturesSectionProps {
   pageScopeKey: string;
@@ -54,6 +55,10 @@ export const PageCorrespondenceAndSignaturesSection: React.FC<
   const pageRecords = appData.pageCorrespondenceLogs?.[pageScopeKey] || [];
   const pageSignaturesMap = appData.pageSignatures?.[pageScopeKey] || {};
   const actorControls = appData.signatureActorControls || {};
+  const sectorContext = useMemo(
+    () => extractSectorLetterContext(appData, pageScopeKey, currentYear, pageLabelAm),
+    [appData, pageScopeKey, currentYear, pageLabelAm]
+  );
 
   const outgoingCount = pageRecords.filter((r) => r.direction === 'outgoing').length;
   const incomingCount = pageRecords.filter((r) => r.direction === 'incoming').length;
@@ -177,6 +182,7 @@ export const PageCorrespondenceAndSignaturesSection: React.FC<
           defaultHandledBy={defaultHandledBy}
           currentActor={currentActor}
           actorControls={actorControls}
+          sectorContext={sectorContext}
           onSaveRecords={(next, targetKey) =>
             onSavePageCorrespondence(targetKey || pageScopeKey, next)
           }

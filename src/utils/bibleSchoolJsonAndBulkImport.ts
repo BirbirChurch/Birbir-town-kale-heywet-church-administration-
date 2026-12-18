@@ -9,6 +9,11 @@ import {
   ChurchMember
 } from '../types';
 import { normalizeAmharicSearchText } from './amharicSearchAndChapel';
+import {
+  buildBibleSchoolAssessmentSummary,
+  inferBibleSchoolCourseCategory,
+  normalizeCourseInstructorName
+} from '../constants/bibleSchoolDefaultCourses';
 import { generateUniqueId } from './idGenerator';
 import {
   escapeCsvField,
@@ -948,43 +953,57 @@ const normalizeCourseStatus = (raw: string, fallback: string): string => {
 
 const buildCourseCandidate = (params: {
   rowNumber: number;
+  sourceIdRaw?: string;
   codeRaw: string;
   titleRaw: string;
   titleEnRaw: string;
   programRaw: string;
   yearLevelRaw: string;
+  academicYearRaw?: string;
   semesterRaw: string;
+  scheduleRaw?: string;
   creditsRaw: string;
   instructorRaw: string;
   categoryRaw: string;
   descRaw: string;
+  remarksRaw?: string;
+  assessmentSummaryRaw?: string;
+  enrolledRaw?: string;
+  gradedRaw?: string;
+  missingRaw?: string;
   statusRaw: string;
   defaults: CourseImportDefaults;
-  existingByCode: Map<string, BibleSchoolCourseRecord>;
-  existingByTitle: Map<string, BibleSchoolCourseRecord>;
+  existingBySourceId: Map<string, BibleSchoolCourseRecord>;
+  existingByComposite: Map<string, BibleSchoolCourseRecord>;
   seenBatch: Set<string>;
   nextId: number;
-  autoSeq: number;
 }): ParsedBibleSchoolCourseCandidate | null => {
   const {
     rowNumber,
+    sourceIdRaw = '',
     codeRaw,
     titleRaw,
     titleEnRaw,
     programRaw,
     yearLevelRaw,
+    academicYearRaw = '',
     semesterRaw,
+    scheduleRaw = '',
     creditsRaw,
     instructorRaw,
     categoryRaw,
     descRaw,
+    remarksRaw = '',
+    assessmentSummaryRaw = '',
+    enrolledRaw = '',
+    gradedRaw = '',
+    missingRaw = '',
     statusRaw,
     defaults,
-    existingByCode,
-    existingByTitle,
+    existingBySourceId,
+    existingByComposite,
     seenBatch,
-    nextId,
-    autoSeq
+    nextId
   } = params;
 
   const title = titleRaw.trim();
@@ -992,18 +1011,26 @@ const buildCourseCandidate = (params: {
   if (!title || !normTitle || title === '-') return null;
 
   const program = normalizeProgramScope(programRaw, defaults.program);
+  const semester =
+    semesterRaw && semesterRaw !== '-'
+      ? normalizeSemester(semesterRaw, defaults.semester)
+      : defaults.semester;
+  const academicYear =
+    academicYearRaw && academicYearRaw !== '-' ? academicYearRaw.trim() : undefined;
+  const sourceId = sourceIdRaw.trim() || undefined;
   const codeTrimmed = codeRaw.trim();
-  const courseCode =
-    codeTrimmed && codeTrimmed !== '-'
-      ? codeTrimmed
-      : `CRS-${program === 'degree' ? 'DEG' : program === 'diploma' ? 'DIP' : 'ALL'}-${String(autoSeq).padStart(3, '0')}`;
+  const courseCode = codeTrimmed && codeTrimmed !== '-' ? codeTrimmed : undefined;
 
+  const compositeKeyFull = `${normTitle}|${program}|${academicYear || ''}|${semester || ''}`;
+  const compositeKeyNoYear = `${normTitle}|${program}|${semester || ''}`;
   const existingMatch =
-    (codeTrimmed && codeTrimmed !== '-' ? existingByCode.get(codeTrimmed.toLowerCase()) : undefined) ||
-    existingByTitle.get(`${normTitle}|${program}`) ||
-    existingByTitle.get(normTitle);
+    (sourceId ? existingBySourceId.get(sourceId) : undefined) ||
+    existingByComposite.get(compositeKeyFull) ||
+    (!academicYear ? existingByComposite.get(compositeKeyNoYear) : undefined);
 
-  const batchKey = `${normTitle}|${program}`;
+  const batchKey = sourceId
+    ? `src:${sourceId}`
+    : `${normTitle}|${program}|${academicYear || ''}|${semester || ''}`;
   const warnings: string[] = [];
   if (seenBatch.has(batchKey)) {
     warnings.push('በዝርዝሩ ውስጥ ተደጋጋሚ ትምህርት');
@@ -1013,18 +1040,47 @@ const buildCourseCandidate = (params: {
   const creditsNum = parseCleanMoney(creditsRaw);
   const creditHours = creditsNum !== undefined && creditsNum > 0 ? creditsNum : defaults.creditHours;
 
+  const enrolledNum = enrolledRaw !== '' ? Number(enrolledRaw) : NaN;
+  const gradedNum = gradedRaw !== '' ? Number(gradedRaw) : NaN;
+  const missingNum = missingRaw !== '' ? Number(missingRaw) : NaN;
+  const schedule = scheduleRaw && scheduleRaw !== '-' ? scheduleRaw.trim() : undefined;
+  const assessmentSummary = assessmentSummaryRaw.trim() || undefined;
+  const remarks = remarksRaw && remarksRaw !== '-' ? remarksRaw.trim() : undefined;
+  const cleanedInstructor = normalizeCourseInstructorName(instructorRaw);
+  const resolvedCategory =
+    categoryRaw && categoryRaw !== '-'
+      ? categoryRaw.trim()
+      : inferBibleSchoolCourseCategory(title) || defaults.category;
+  const builtDescription =
+    descRaw && descRaw !== '-'
+      ? descRaw.trim()
+      : schedule || assessmentSummary
+        ? `${schedule ? `መርሐግብር፦ ${schedule}` : ''}${schedule && assessmentSummary ? ' | ' : ''}${assessmentSummary ? `ምዘና፦ ${assessmentSummary}` : ''}`
+        : undefined;
+
   const record: BibleSchoolCourseRecord = {
     id: existingMatch?.id ?? nextId,
+    sourceId,
     courseCode,
     title,
     titleEn: titleEnRaw && titleEnRaw !== '-' ? titleEnRaw : undefined,
     program,
-    yearLevel: yearLevelRaw && yearLevelRaw !== '-' ? normalizeYearLevel(yearLevelRaw, defaults.yearLevel) : defaults.yearLevel,
-    semester: semesterRaw && semesterRaw !== '-' ? normalizeSemester(semesterRaw, defaults.semester) : defaults.semester,
+    yearLevel:
+      yearLevelRaw && yearLevelRaw !== '-'
+        ? normalizeYearLevel(yearLevelRaw, defaults.yearLevel)
+        : defaults.yearLevel,
+    academicYear,
+    semester,
+    schedule,
     creditHours,
-    instructorName: instructorRaw && instructorRaw !== '-' ? instructorRaw : undefined,
-    category: categoryRaw && categoryRaw !== '-' ? categoryRaw : defaults.category,
-    description: descRaw && descRaw !== '-' ? descRaw : undefined,
+    instructorName: cleanedInstructor,
+    category: resolvedCategory,
+    description: builtDescription,
+    remarks,
+    assessmentSummary,
+    enrolledStudentCount: Number.isFinite(enrolledNum) ? enrolledNum : undefined,
+    gradedStudentCount: Number.isFinite(gradedNum) ? gradedNum : undefined,
+    missingGradeCount: Number.isFinite(missingNum) ? missingNum : undefined,
     status: normalizeCourseStatus(statusRaw, defaults.status),
     updatedAt: new Date().toISOString()
   };
@@ -1110,22 +1166,30 @@ export const parseBibleSchoolCoursesFromJson = (params: {
     itemsWithForcedProgram = extracted.items.map((item) => ({ item }));
   }
 
-  const existingByCode = new Map<string, BibleSchoolCourseRecord>();
-  const existingByTitle = new Map<string, BibleSchoolCourseRecord>();
+  const existingBySourceId = new Map<string, BibleSchoolCourseRecord>();
+  const existingByComposite = new Map<string, BibleSchoolCourseRecord>();
   existingCourses.forEach((c) => {
-    if (c.courseCode && c.courseCode !== '-') {
-      existingByCode.set(c.courseCode.trim().toLowerCase(), c);
+    if (c.sourceId) {
+      existingBySourceId.set(c.sourceId.trim(), c);
     }
     const nt = normalizeAmharicSearchText(c.title);
     if (nt) {
-      existingByTitle.set(`${nt}|${c.program}`, c);
-      if (!existingByTitle.has(nt)) existingByTitle.set(nt, c);
+      existingByComposite.set(
+        `${nt}|${c.program}|${String(c.academicYear || '').trim()}|${c.semester || ''}`,
+        c
+      );
+      const noYearKey = `${nt}|${c.program}|${c.semester || ''}`;
+      if (!existingByComposite.has(noYearKey)) existingByComposite.set(noYearKey, c);
     }
   });
 
+  const rootAcadYear =
+    parsedRaw && typeof parsedRaw === 'object' && !Array.isArray(parsedRaw)
+      ? String((parsedRaw as Record<string, unknown>).academicYear || '').trim()
+      : '';
+
   const seenBatch = new Set<string>();
   const baseId = generateUniqueId();
-  let autoSeq = existingCourses.length + 1;
   const candidates: ParsedBibleSchoolCourseCandidate[] = [];
 
   itemsWithForcedProgram.forEach(({ item: rawItem, forcedProgram }, idx) => {
@@ -1149,25 +1213,42 @@ export const parseBibleSchoolCoursesFromJson = (params: {
       ]);
     }
 
+    const assessmentConfigObj =
+      obj.assessmentConfig && typeof obj.assessmentConfig === 'object'
+        ? (obj.assessmentConfig as Record<string, unknown>)
+        : undefined;
+    const assessmentSummaryRaw =
+      pickObjField(obj, ['assessmentSummary']) ||
+      buildBibleSchoolAssessmentSummary(obj.assessmentItems || assessmentConfigObj?.items) ||
+      '';
+
     const built = buildCourseCandidate({
       rowNumber: idx + 1,
+      sourceIdRaw: pickObjField(obj, ['sourceId', 'id']),
       codeRaw: pickObjField(obj, ['courseCode', 'code', 'የኮርስ ኮድ', 'ኮድ', 'መለያ']),
       titleRaw: title,
       titleEnRaw: pickObjField(obj, ['titleEn', 'englishTitle', 'nameEn']),
       programRaw: pickObjField(obj, ['program', 'track', 'ፕሮግራም']) || forcedProgram || '',
       yearLevelRaw: pickObjField(obj, ['yearLevel', 'level', 'ደረጃ']),
+      academicYearRaw:
+        pickObjField(obj, ['academicYear', 'acadYear', 'year', 'ዓ/ም', 'ዓመት']) || rootAcadYear,
       semesterRaw: pickObjField(obj, ['semester', 'sem', 'ሰሚስተር']),
+      scheduleRaw: pickObjField(obj, ['schedule', 'መርሐግብር', 'መርሃግብር', 'ጊዜ']),
       creditsRaw: pickObjField(obj, ['creditHours', 'credits', 'credit', 'ክሬዲት']),
       instructorRaw: pickObjField(obj, ['instructorName', 'teacherName', 'instructor', 'teacher', 'መምህር']),
       categoryRaw: pickObjField(obj, ['category', 'field', 'department', 'ምድብ']),
       descRaw: pickObjField(obj, ['description', 'notes', 'summary', 'መግለጫ', 'ማስታወሻ']),
+      remarksRaw: pickObjField(obj, ['remarks', 'remark']),
+      assessmentSummaryRaw,
+      enrolledRaw: pickObjField(obj, ['enrolledStudentCount', 'enrolled']),
+      gradedRaw: pickObjField(obj, ['gradedStudentCount', 'graded']),
+      missingRaw: pickObjField(obj, ['missingGradeCount', 'missing']),
       statusRaw: pickObjField(obj, ['status', 'ሁኔታ']),
       defaults,
-      existingByCode,
-      existingByTitle,
+      existingBySourceId,
+      existingByComposite,
       seenBatch,
-      nextId: baseId + candidates.length + 1,
-      autoSeq: autoSeq++
+      nextId: baseId + candidates.length + 1
     });
     if (built) candidates.push(built);
   });
@@ -1272,22 +1353,25 @@ export const parseBibleSchoolCoursesFromRows = (params: {
 
   if (col.title < 0) return [];
 
-  const existingByCode = new Map<string, BibleSchoolCourseRecord>();
-  const existingByTitle = new Map<string, BibleSchoolCourseRecord>();
+  const existingBySourceId = new Map<string, BibleSchoolCourseRecord>();
+  const existingByComposite = new Map<string, BibleSchoolCourseRecord>();
   existingCourses.forEach((c) => {
-    if (c.courseCode && c.courseCode !== '-') {
-      existingByCode.set(c.courseCode.trim().toLowerCase(), c);
+    if (c.sourceId) {
+      existingBySourceId.set(c.sourceId.trim(), c);
     }
     const nt = normalizeAmharicSearchText(c.title);
     if (nt) {
-      existingByTitle.set(`${nt}|${c.program}`, c);
-      if (!existingByTitle.has(nt)) existingByTitle.set(nt, c);
+      existingByComposite.set(
+        `${nt}|${c.program}|${String(c.academicYear || '').trim()}|${c.semester || ''}`,
+        c
+      );
+      const noYearKey = `${nt}|${c.program}|${c.semester || ''}`;
+      if (!existingByComposite.has(noYearKey)) existingByComposite.set(noYearKey, c);
     }
   });
 
   const seenBatch = new Set<string>();
   const baseId = generateUniqueId();
-  let autoSeq = existingCourses.length + 1;
   const candidates: ParsedBibleSchoolCourseCandidate[] = [];
   const startRow = hasHeader ? headerIdx + 1 : 0;
   const get = (r: string[], i: number) => (i >= 0 && i < r.length ? String(r[i] ?? '').trim() : '');
@@ -1311,11 +1395,10 @@ export const parseBibleSchoolCoursesFromRows = (params: {
       descRaw: get(row, col.desc),
       statusRaw: get(row, col.status),
       defaults,
-      existingByCode,
-      existingByTitle,
+      existingBySourceId,
+      existingByComposite,
       seenBatch,
-      nextId: baseId + candidates.length + 1,
-      autoSeq: autoSeq++
+      nextId: baseId + candidates.length + 1
     });
     if (built) candidates.push(built);
   }

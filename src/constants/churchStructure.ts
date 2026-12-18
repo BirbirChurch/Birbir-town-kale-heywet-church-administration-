@@ -7,6 +7,10 @@ import {
   OrgUnitId,
   UnitLeaderRecord
 } from '../types';
+import {
+  DEFAULT_BIBLE_SCHOOL_COURSES,
+  DEFAULT_BIBLE_SCHOOL_TEACHERS
+} from './bibleSchoolDefaultCourses';
 
 export type OrgUnitKind =
   | 'governance'
@@ -3503,6 +3507,15 @@ export const createEmptyDepartmentWorkspaceData = (): DepartmentWorkspaceData =>
   evangelismPaymentRecords: [],
   childrenEvangelismRecords: [],
   childrenCompassionRecords: []
+});
+
+export const createDefaultBibleSchoolWorkspaceData = (): DepartmentWorkspaceData => ({
+  ...createEmptyDepartmentWorkspaceData(),
+  bibleSchoolCourses: DEFAULT_BIBLE_SCHOOL_COURSES.map((c) => ({ ...c })),
+  bibleSchoolTeachers: DEFAULT_BIBLE_SCHOOL_TEACHERS.map((bt) => ({ ...bt })),
+  unitCharterNotes: UNIT_BYLAWS_CHARTERS.bible_school?.defaultNotes,
+  bibleSchoolCourses2019Seeded: true,
+  bibleSchoolTeachers2019Seeded: true
 });
 
 export const getOrgUnitById = (id: OrgUnitId | string | null | undefined): OrgUnitDefinition | undefined => {

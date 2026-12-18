@@ -226,6 +226,12 @@ const ConstitutionalExecutionConsole = lazyWithRetry(() =>
     default: m.ConstitutionalExecutionConsole
   }))
 );
+import {
+  BibleSchoolPaymentFormPanel,
+  EXPENSE_ORDER_TYPES,
+  inferExpenseOrderTypeFromText,
+  type PaymentFormExternalSeed
+} from './BibleSchoolPaymentFormPanel';
 import type { GovernanceConsoleSection } from './ConstitutionalExecutionConsole';
 import { computeDemographicSyncPreview } from '../utils/constitutionalEngine';
 import {
@@ -378,6 +384,7 @@ type SubTabId =
   | 'bible_teachers'
   | 'bible_courses'
   | 'bible_teacher_payments'
+  | 'bible_payment_form'
   | 'bible_upper_split'
   | 'leaders'
   | 'members'
@@ -737,7 +744,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         { value: 'bible_teachers', labelAm: 'የትምህርት ቤት መምህራን ፕሮፋይል', labelEn: 'Bible School Teachers Profile' },
         { value: 'bible_courses', labelAm: 'የትምህርት ዓይነቶች (Courses)', labelEn: 'Courses & Subjects' },
         { value: 'bible_teacher_payments', labelAm: 'የመምህራን ኮርስ ክፍያ (ድግሪ/ድፕሎማ)', labelEn: 'Teacher Course Payments' },
-        { value: 'bible_upper_split', labelAm: 'የላይኛው መዋቅር ክፍፍል (%)', labelEn: 'Upper Structure Split (%)' }
+        { value: 'bible_payment_form', labelAm: 'የክፍያ እና የወጪ ማዘዣ ቅጽ', labelEn: 'Payment & Expense Order Form' },
+        { value: 'bible_upper_split', labelAm: 'የላይኛው መዋቅር ክፍፍል (%)', labelEn: 'Upper Split (%)' }
       );
     }
     if (unitId === 'spiritual_council' || unitId === 'admin_finance' || unitId === 'elders_council') {
@@ -1081,6 +1089,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
   const [fDescription, setFDescription] = useState('');
   const [fAmount, setFAmount] = useState('');
   const [fReceipt, setFReceipt] = useState('');
+  const [biblePaymentFormSeed, setBiblePaymentFormSeed] = useState<PaymentFormExternalSeed | null>(null);
+  const [deptExpenseVoucherSeed, setDeptExpenseVoucherSeed] = useState<PaymentFormExternalSeed | null>(null);
+  const [isExpenseVoucherModalOpen, setIsExpenseVoucherModalOpen] = useState(false);
 
 
   // Derived Member Gender Counts (Male / Female / Total)
@@ -1533,6 +1544,26 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
     }));
   };
 
+  const handleOpenExpenseOrderForm = (fin?: DepartmentFinanceRecord) => {
+    const inferredType = fin
+      ? inferExpenseOrderTypeFromText(fin.category, fin.description)
+      : unitId === 'bible_school'
+      ? 'teacher_payment'
+      : 'goods_purchase';
+    const seed: PaymentFormExternalSeed = {
+      requestId: Date.now(),
+      financeRecord: fin,
+      expenseType: inferredType
+    };
+    if (unitId === 'bible_school') {
+      setBiblePaymentFormSeed(seed);
+      setActiveSubTab('bible_payment_form');
+    } else {
+      setDeptExpenseVoucherSeed(seed);
+      setIsExpenseVoucherModalOpen(true);
+    }
+  };
+
   const handleExportDepartmentExcel = async () => {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
@@ -1775,18 +1806,21 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
         const bsCourseRows = [
           [`የመጽሐፍ ቅዱስ ትምህርት ቤት — የትምህርት ዓይነቶች ዝርዝር (${currentYear} ዓ/ም)`],
           [],
-          ['ተ.ቁ', 'ኮድ', 'የትምህርት ስም', 'English Title', 'ፕሮግራም', 'ዓመት', 'ሰሚስተር', 'ክሬዲት ሰዓት', 'መምህር', 'ዘርፍ', 'ሁኔታ'],
+          ['ተ.ቁ', 'ኮድ / መለያ', 'የትምህርት ስም', 'English Title', 'ፕሮግራም', 'ዓ/ም', 'ደረጃ', 'ሰሚስተር', 'መርሐግብር', 'ክሬዲት ሰዓት', 'መምህር', 'ዘርፍ', 'ውጤት / ተማሪዎች', 'ሁኔታ'],
           ...(ws.bibleSchoolCourses || []).map((c, idx) => [
             idx + 1,
-            c.courseCode || '-',
+            c.courseCode || c.sourceId || '-',
             c.title,
             c.titleEn || '-',
             c.program === 'both' ? 'ድግሪና ድፕሎማ' : c.program === 'degree' ? 'ድግሪ' : 'ድፕሎማ',
+            c.academicYear || '-',
             c.yearLevel || '-',
             c.semester || '-',
+            c.schedule || '-',
             c.creditHours ?? '-',
-            c.instructorName || '-',
+            c.instructorName || 'አልተመደበም',
             c.category || '-',
+            c.enrolledStudentCount !== undefined ? `${c.gradedStudentCount ?? 0}/${c.enrolledStudentCount}` : '-',
             c.status
           ])
         ];
@@ -2322,6 +2356,14 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               `Teacher Payouts (${(ws.bibleSchoolTeacherPayments || []).length})`
             ),
             icon: Calculator
+          },
+          {
+            id: 'bible_payment_form' as SubTabId,
+            label: t(
+              `የክፍያ እና የወጪ ማዘዣ ቅጽ (${(ws.bibleSchoolPaymentForms || []).length})`,
+              `Payment & Expense Order (${(ws.bibleSchoolPaymentForms || []).length})`
+            ),
+            icon: FileText
           },
           {
             id: 'bible_upper_split' as SubTabId,
@@ -3974,7 +4016,15 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleOpenExpenseOrderForm()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition cursor-pointer whitespace-nowrap print:hidden"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>የወጪ ማዘዣ ቅጽ</span>
+              </button>
               <button
                 type="button"
                 onClick={openAddFinance}
@@ -4066,6 +4116,17 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                       </td>
                       <td className={`${rowPad} px-4 text-right whitespace-nowrap print:hidden`}>
                         <div className="inline-flex items-center gap-1.5">
+                          {f.type === 'ወጪ' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenExpenseOrderForm(f)}
+                              title="ለዚህ ወጪ የወጪ ማዘዣ ቅጽ አዘጋጅ"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>ማዘዣ ቅጽ</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -5088,6 +5149,12 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           <OfficialLettersPanel
             currentYear={currentYear}
             workspaceUnitId={unitId}
+            canFreelySelectSignatory={
+              currentUserRole === 'admin' ||
+              loggedInUnit === 'elders_council' ||
+              loggedInUnit === 'admin_finance' ||
+              loggedInUnit === 'spiritual_council'
+            }
             letters={officialLetters}
             onSaveLetters={(next) => onSaveOfficialLetters?.(next)}
             hrRecords={departmentDataMap.admin_finance?.hrRecords || []}
@@ -5121,6 +5188,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
           activeSubTab === 'bible_teachers' ||
           activeSubTab === 'bible_courses' ||
           activeSubTab === 'bible_teacher_payments' ||
+          activeSubTab === 'bible_payment_form' ||
           activeSubTab === 'bible_upper_split') && (
           <BibleSchoolWorkspacePanel
             mode={
@@ -5134,6 +5202,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 ? 'courses'
                 : activeSubTab === 'bible_teacher_payments'
                 ? 'teacher_payments'
+                : activeSubTab === 'bible_payment_form'
+                ? 'payment_form'
                 : 'upper_split'
             }
             currentYear={currentYear}
@@ -5143,6 +5213,8 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
             courses={ws.bibleSchoolCourses || []}
             teacherRates={ws.bibleSchoolTeacherRates}
             teacherPayments={ws.bibleSchoolTeacherPayments || []}
+            paymentForms={ws.bibleSchoolPaymentForms || []}
+            paymentFormSeed={biblePaymentFormSeed}
             upperDistribution={ws.bibleSchoolUpperDistribution}
             finances={ws.finances || []}
             churchMembers={churchMembers}
@@ -5185,6 +5257,12 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 bibleSchoolTeacherPayments: next
               }))
             }
+            onSavePaymentForms={(next) =>
+              onUpdateDepartmentData('bible_school', (prev) => ({
+                ...prev,
+                bibleSchoolPaymentForms: next
+              }))
+            }
             onSaveUpperDistribution={(next) =>
               onUpdateDepartmentData('bible_school', (prev) => ({
                 ...prev,
@@ -5205,6 +5283,7 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 teachers: 'bible_teachers',
                 courses: 'bible_courses',
                 teacher_payments: 'bible_teacher_payments',
+                payment_form: 'bible_payment_form',
                 upper_split: 'bible_upper_split'
               };
               if (map[target]) setActiveSubTab(map[target]);
@@ -5686,6 +5765,24 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">የሂሳብ ምድብ</label>
+                {fType === 'ወጪ' && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {EXPENSE_ORDER_TYPES.filter((et) => et.key !== 'general_mixed').map((et) => (
+                      <button
+                        key={et.key}
+                        type="button"
+                        onClick={() => setFCategory(et.labelAm)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                          fCategory === et.labelAm
+                            ? 'bg-amber-600 text-white border-amber-700'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50'
+                        }`}
+                      >
+                        {et.labelAm}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <input
                   type="text"
                   list="deptFinanceCatSuggestions"
@@ -5696,6 +5793,9 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 <datalist id="deptFinanceCatSuggestions">
                   {unit.financeCategories.map((c) => (
                     <option key={c} value={c} />
+                  ))}
+                  {EXPENSE_ORDER_TYPES.filter((et) => et.key !== 'general_mixed').map((et) => (
+                    <option key={`exp_${et.key}`} value={et.labelAm} />
                   ))}
                 </datalist>
               </div>
@@ -5748,6 +5848,65 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Department Expense Order Voucher Modal (All Departments) */}
+      {isExpenseVoucherModalOpen && unitId !== 'bible_school' && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-slate-50 rounded-2xl max-w-6xl w-full border border-slate-200 shadow-2xl my-4 overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 z-20">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                    {t(
+                      `${getUnitLabel(unitId, unit.name)} — የክፍያ እና የወጪ ማዘዣ ቅጽ`,
+                      `${getUnitLabel(unitId, unit.name)} — Payment & Expense Order Form`
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {t(
+                      'ለመምህራን፣ ለዕቃ ግዥ፣ ለትራንስፖርት፣ ለውሎ አበል፣ ለመስተንግዶ፣ ለእጅ ኪራይ እና ለሌሎች ወጪዎች',
+                      'For teacher payouts, goods purchase, transport, per diem, hospitality, labor hire, and other expenses'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExpenseVoucherModalOpen(false)}
+                className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-3 sm:p-5">
+              <BibleSchoolPaymentFormPanel
+                isBibleSchoolContext={false}
+                defaultServiceSector={getUnitLabel(unitId, unit.name)}
+                currentYear={currentYear}
+                forms={ws.expenseOrderForms || []}
+                churchMembers={churchMembers}
+                externalSeed={deptExpenseVoucherSeed}
+                onSaveForms={(next) =>
+                  onUpdateDepartmentData(unitId, (prev) => ({
+                    ...prev,
+                    expenseOrderForms: next
+                  }))
+                }
+                onAddFinanceEntry={(entry) =>
+                  onUpdateDepartmentData(unitId, (prev) => ({
+                    ...prev,
+                    finances: [{ ...entry, id: generateUniqueId() }, ...(prev.finances || [])]
+                  }))
+                }
+                onNavigateToFinanceLedger={() => setIsExpenseVoucherModalOpen(false)}
+              />
+            </div>
           </div>
         </div>
       )}

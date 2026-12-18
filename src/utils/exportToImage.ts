@@ -50,18 +50,29 @@ export const getSafeFontCaptureOptions = (): { skipFonts?: boolean } => {
   }
 };
 
-/**
- * Captures any DOM section, report, table, chart, or card as a high-resolution PNG photo
- * cleanly handling Tailwind v4 colors, Recharts SVGs, Ethiopian Amharic typography,
- * horizontally scrollable tables, and live input/select values.
- */
-export const exportElementAsPng = async ({
+export interface ExportElementAsPdfOptions extends ExportElementAsPngOptions {
+  orientation?: 'portrait' | 'landscape';
+  marginMm?: number;
+}
+
+const sanitizePdfFileName = (raw: string): string => {
+  const cleaned = String(raw || 'document')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, '_');
+  return cleaned.endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
+};
+
+const captureElementToPngDataUrl = async ({
   element,
-  fileName,
   backgroundColor = '#ffffff',
   hidePrintHidden = true,
   padding = 16
-}: ExportElementAsPngOptions): Promise<void> => {
+}: Omit<ExportElementAsPngOptions, 'fileName'>): Promise<{
+  dataUrl: string;
+  width: number;
+  height: number;
+}> => {
   if (!element) {
     throw new Error('Export target element not found.');
   }
@@ -105,8 +116,16 @@ export const exportElementAsPng = async ({
   };
 
   try {
-    // 1. Sync current form control values into DOM attributes so cloneNode preserves them
+    // 1. Sync current form control values into DOM attributes & hide empty placeholder text
     element.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
+      if (hidePrintHidden && inp.hasAttribute('placeholder')) {
+        restoredAttributes.push({
+          el: inp,
+          attr: 'placeholder',
+          prev: inp.getAttribute('placeholder')
+        });
+        inp.setAttribute('placeholder', '');
+      }
       if (inp.type === 'checkbox' || inp.type === 'radio') {
         restoredAttributes.push({
           el: inp,
@@ -126,6 +145,14 @@ export const exportElementAsPng = async ({
     });
 
     element.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((ta) => {
+      if (hidePrintHidden && ta.hasAttribute('placeholder')) {
+        restoredAttributes.push({
+          el: ta,
+          attr: 'placeholder',
+          prev: ta.getAttribute('placeholder')
+        });
+        ta.setAttribute('placeholder', '');
+      }
       restoredTextContent.push({ el: ta, prev: ta.textContent || '' });
       ta.textContent = ta.value;
     });
@@ -195,7 +222,7 @@ export const exportElementAsPng = async ({
     // Stay safely within mobile Safari / Chrome canvas backing-store limits
     const maxDim = Math.max(finalW, finalH);
     const pixelRatio =
-      maxDim * 2 > 4200 || finalW * finalH * 4 > 14_000_000 ? 1.25 : 2;
+      maxDim * 2 > 4200 || finalW * finalH * 4 > 14_000_000 ? 1.5 : 2.25;
 
     const filterFn = (node: HTMLElement): boolean => {
       if (!node || node.nodeType !== 1) return true;
@@ -229,10 +256,7 @@ export const exportElementAsPng = async ({
       dataUrl = await toPng(element, { ...options, skipFonts: true });
     }
 
-    const blob = await dataUrlToBlob(dataUrl);
-    const blobUrl = URL.createObjectURL(blob);
-    triggerDownload(blobUrl, fileName);
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    return { dataUrl, width: finalW, height: finalH };
   } finally {
     // 3. Always restore original DOM state cleanly
     for (let i = restoredStyles.length - 1; i >= 0; i--) {
@@ -254,4 +278,100 @@ export const exportElementAsPng = async ({
       else el.setAttribute(attr, prev);
     });
   }
+};
+
+/**
+ * Captures any DOM section, report, table, chart, or card as a high-resolution PNG photo
+ * cleanly handling Tailwind v4 colors, Recharts SVGs, Ethiopian Amharic typography,
+ * horizontally scrollable tables, and live input/select values.
+ */
+export const exportElementAsPng = async ({
+  element,
+  fileName,
+  backgroundColor = '#ffffff',
+  hidePrintHidden = true,
+  padding = 16
+}: ExportElementAsPngOptions): Promise<void> => {
+  const { dataUrl } = await captureElementToPngDataUrl({
+    element,
+    backgroundColor,
+    hidePrintHidden,
+    padding
+  });
+  const blob = await dataUrlToBlob(dataUrl);
+  const blobUrl = URL.createObjectURL(blob);
+  triggerDownload(blobUrl, fileName);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+};
+
+/**
+ * Captures any DOM section / printable voucher / form into a crisp A4 PDF document.
+ */
+export const exportElementAsPdf = async ({
+  element,
+  fileName,
+  orientation = 'landscape',
+  backgroundColor = '#ffffff',
+  hidePrintHidden = true,
+  padding = 12,
+  marginMm = 8
+}: ExportElementAsPdfOptions): Promise<void> => {
+  const { dataUrl, width, height } = await captureElementToPngDataUrl({
+    element,
+    backgroundColor,
+    hidePrintHidden,
+    padding
+  });
+
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = (err) => reject(err);
+    img.src = dataUrl;
+  });
+
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({
+    orientation,
+    unit: 'mm',
+    format: 'a4',
+    compress: true
+  });
+
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const availWidth = Math.max(20, pageWidth - marginMm * 2);
+  const availHeight = Math.max(20, pageHeight - marginMm * 2);
+
+  const pxW = img.width || width || 1;
+  const pxH = img.height || height || 1;
+  const fullHeightAtAvailWidth = (pxH * availWidth) / pxW;
+
+  if (fullHeightAtAvailWidth <= availHeight * 1.12) {
+    // Fit cleanly on a single A4 page centered horizontally
+    const scale = Math.min(availWidth / pxW, availHeight / pxH);
+    const drawW = pxW * scale;
+    const drawH = pxH * scale;
+    const x = (pageWidth - drawW) / 2;
+    const y = marginMm;
+    pdf.addImage(dataUrl, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
+  } else {
+    // Multi-page vertical split when there are many rows
+    const drawW = availWidth;
+    const drawH = fullHeightAtAvailWidth;
+    let heightLeft = drawH;
+    let offsetY = marginMm;
+
+    pdf.addImage(dataUrl, 'PNG', marginMm, offsetY, drawW, drawH, undefined, 'FAST');
+    heightLeft -= availHeight;
+
+    while (heightLeft > 4) {
+      pdf.addPage();
+      offsetY = marginMm - (drawH - heightLeft);
+      pdf.addImage(dataUrl, 'PNG', marginMm, offsetY, drawW, drawH, undefined, 'FAST');
+      heightLeft -= availHeight;
+    }
+  }
+
+  pdf.save(sanitizePdfFileName(fileName));
 };

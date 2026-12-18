@@ -1,6 +1,7 @@
 import { AnnualPlanItem, AppData, ChurchChild } from '../types';
 import {
   createDefaultAdminFinanceWorkspaceData,
+  createDefaultBibleSchoolWorkspaceData,
   createDefaultChildrenMinistryWorkspaceData,
   createDefaultEldersCouncilWorkspaceData,
   createDefaultEvangelismWorkspaceData,
@@ -206,6 +207,7 @@ export const INITIAL_APP_DATA: AppData = {
     development: createDefaultSectorWorkspaceData('development'),
     evangelism: createDefaultEvangelismWorkspaceData(),
     admin_finance: createDefaultAdminFinanceWorkspaceData(),
+    bible_school: createDefaultBibleSchoolWorkspaceData(),
     deacons: createDefaultSectorWorkspaceData('deacons'),
     children_ministry: createDefaultChildrenMinistryWorkspaceData(),
     women_ministry: createDefaultWomenMinistryWorkspaceData(),

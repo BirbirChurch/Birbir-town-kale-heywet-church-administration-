@@ -405,7 +405,21 @@ export type OfficialLetterIssuerOffice =
   | 'elders_council'
   | 'joint_spiritual_admin';
 
-export type OfficialLetterSignatoryRole = 'chairperson' | 'spiritual_pastor';
+export type OfficialLetterSignatoryRole =
+  | 'chairperson'
+  | 'deputy_chairperson'
+  | 'sector_chairperson'
+  | 'sector_coordinator'
+  | 'spiritual_pastor'
+  | 'hr_officer';
+
+export type LetterPreparedSignatoryOption =
+  | 'sector_chairperson'
+  | 'deputy_chairperson'
+  | 'sector_coordinator'
+  | 'church_chairperson'
+  | 'hr_officer'
+  | 'spiritual_council';
 
 export interface OfficialLetterFamilyEntry {
   id: string;
@@ -427,6 +441,7 @@ export interface OfficialChurchLetterRecord {
   year: string;
   letterNumber: string; // የደብዳቤ ቁጥር
   issueDate: string; // ISO YYYY-MM-DD (Dual Ethiopian + Gregorian displayed)
+  letterOrigin?: 'internal' | 'external';
   letterType: OfficialLetterType;
   customLetterTypeTitle?: string;
   subjectType: OfficialLetterSubjectType;
@@ -471,6 +486,7 @@ export interface OfficialChurchLetterRecord {
   signatoryRole: OfficialLetterSignatoryRole;
   signatoryName: string;
   signatoryTitle?: string;
+  designatedSignatoryRoles?: LetterPreparedSignatoryOption[];
   createdAt: string;
   updatedAt?: string;
 }
@@ -829,16 +845,24 @@ export interface BibleSchoolTeacherRecord {
 
 export interface BibleSchoolCourseRecord {
   id: number;
+  sourceId?: string;
   courseCode?: string;
   title: string;
   titleEn?: string;
   program: 'degree' | 'diploma' | 'both';
   yearLevel?: string;
+  academicYear?: string;
   semester?: BibleSchoolSemesterKey;
+  schedule?: string;
   creditHours?: number;
   instructorName?: string;
   category?: string;
   description?: string;
+  remarks?: string;
+  assessmentSummary?: string;
+  enrolledStudentCount?: number;
+  gradedStudentCount?: number;
+  missingGradeCount?: number;
   status: string;
   updatedAt?: string;
 }
@@ -880,6 +904,62 @@ export interface BibleSchoolTeacherCoursePaymentRecord {
   financeSynced?: boolean;
   notes?: string;
   updatedAt?: string;
+}
+
+export type ExpenseOrderType =
+  | 'teacher_payment'
+  | 'goods_purchase'
+  | 'transport'
+  | 'per_diem'
+  | 'hospitality'
+  | 'labor_hire'
+  | 'general_mixed'
+  | 'other';
+
+export interface BibleSchoolPaymentFormRow {
+  id: string;
+  serialNo: number;
+  expenseCategory?: string;
+  teacherName: string;
+  gender: string;
+  subjectType: string;
+  teachingPeriod: string;
+  quantity?: number | null;
+  unitLabel?: string;
+  unitPrice?: number | null;
+  teachingStartDate?: string;
+  teachingEndDate?: string;
+  birr: number | null;
+  santim: number | null;
+  receiverName: string;
+  receiverSignatureDataUrl?: string;
+  sourceTeacherPaymentId?: number;
+}
+
+export interface BibleSchoolPaymentFormSignatory {
+  id: 'prepared_by' | 'approved_by' | 'paid_by';
+  roleLabel: string;
+  name: string;
+  signatureDataUrl?: string;
+  date: string;
+}
+
+export interface BibleSchoolPaymentFormRecord {
+  id: number;
+  formId: 'birbir-bible-school-payment-form';
+  voucherNo: string;
+  academicYear: string;
+  expenseType?: ExpenseOrderType;
+  voucherDate?: string;
+  serviceSector: string;
+  paymentReason: string;
+  rows: BibleSchoolPaymentFormRow[];
+  footerSignatories: BibleSchoolPaymentFormSignatory[];
+  syncedToFinance?: boolean;
+  linkedFinanceId?: number;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type BibleSchoolStudentEligibilityCategory =
@@ -1027,6 +1107,8 @@ export interface DepartmentWorkspaceData {
   bibleSchoolCourses?: BibleSchoolCourseRecord[];
   bibleSchoolTeacherRates?: BibleSchoolTeacherCourseRateConfig;
   bibleSchoolTeacherPayments?: BibleSchoolTeacherCoursePaymentRecord[];
+  bibleSchoolPaymentForms?: BibleSchoolPaymentFormRecord[];
+  expenseOrderForms?: BibleSchoolPaymentFormRecord[];
   bibleSchoolUpperDistribution?: BibleSchoolUpperDistributionConfig;
   childrenInternalBylaws?: string;
   childrenAcademicAwards?: ChildAcademicAwardRecord[];
@@ -1051,6 +1133,8 @@ export interface DepartmentWorkspaceData {
   adminHrMinistersV4Seeded?: boolean;
   adminHrMinistersV5Seeded?: boolean;
   sectorLeadersDefaultSeeded?: boolean;
+  bibleSchoolCourses2019Seeded?: boolean;
+  bibleSchoolTeachers2019Seeded?: boolean;
 }
 
 export interface SpiritualMasterPlanRowValues {
@@ -1202,6 +1286,8 @@ export interface MinistrySubmission {
   targetAuthority?: 'spiritual_council' | 'elders_council' | 'vice_chair' | 'general_assembly';
   budgetAmount?: number;
   attachedPlans?: AnnualPlanItem[];
+  designatedSignatoryRoles?: LetterPreparedSignatoryOption[];
+  linkedPlanSummary?: string;
   attachmentName?: string;
   attachmentDataUrl?: string;
   attachmentKey?: string;
@@ -1635,6 +1721,7 @@ export interface PageLetterSignatureRecord {
   id: number;
   roleKey?: OfficialSignatureRoleKey;
   signerScopeKey: string;
+  signedByActorScopeKey?: string;
   signerUnitOrRoleLabel: string;
   signerName: string;
   signatureDataUrl: string;
@@ -1697,6 +1784,14 @@ export interface PageCorrespondenceLetterRecord {
   deliveryChannel?: string;
   status: 'open' | 'routed' | 'filed';
   notes?: string;
+  linkedPlanId?: number;
+  linkedPlanTask?: string;
+  planUnit?: string;
+  planAnnualTarget?: string;
+  planQuarterPeriod?: string;
+  planQuarterDone?: string;
+  planOwnerRole?: string;
+  designatedSignatoryRoles?: LetterPreparedSignatoryOption[];
   attachmentName?: string;
   attachmentStorageKey?: string;
   scanMimeType?: string;
