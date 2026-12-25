@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { ExportPhotoButton } from './ExportPhotoButton';
+import { FinanceLedgerExportBar } from './FinanceLedgerExportBar';
 import { formatDualDateTimeText, getTodayIsoDateTime } from '../utils/ethiopianDate';
 import { DualDateBadge, DualDateInput } from './DualDate';
 import {
@@ -2736,6 +2737,20 @@ export const YouthMinistryPortal: React.FC<YouthMinistryPortalProps> = ({
               </select>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <FinanceLedgerExportBar
+                records={filteredFinances}
+                unitName={unitName('youth_ministry', unit.name)}
+                academicYear={currentYear}
+                filterLabel={
+                  financeTypeFilter === 'all'
+                    ? 'ሁሉም (ገቢ እና ወጪ)'
+                    : financeTypeFilter === 'ገቢ'
+                    ? 'ገቢ ብቻ'
+                    : 'ወጪ ብቻ'
+                }
+                searchQuery={financeSearch}
+                ledgerTitle={`${unitName('youth_ministry', unit.name)} — የገቢ እና የወጪ መዝገብ`}
+              />
               <ExportPhotoButton
                 targetRef={youthFinancesTabRef}
                 fileName={`የወጣቶች_ፋይናንስ_መዝገብ_${currentYear}`}

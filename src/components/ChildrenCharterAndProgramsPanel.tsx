@@ -35,6 +35,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { formatDualDateTimeText, getTodayIsoDateTime } from '../utils/ethiopianDate';
 import { DualDateBadge, DualDateInput } from './DualDate';
 import { ExportPhotoButton } from './ExportPhotoButton';
+import { FinanceLedgerExportBar } from './FinanceLedgerExportBar';
 import { SectorUsageGuideEmbed } from './SectorUsageGuideEmbed';
 
 interface ChildrenCharterAndProgramsPanelProps {
@@ -533,26 +534,35 @@ export const ChildrenCharterAndProgramsPanel: React.FC<ChildrenCharterAndProgram
                 {t('ቀሪ በጀት፦', 'Balance:')} {financeSummary.balance.toLocaleString()} {t('ብር', 'ETB')}
               </span>
             </div>
-            {canEdit && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openAddFinance('ገቢ')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{t('ገቢ / ገቢ ማሰባሰቢያ መዝግብ', 'Add Income / Fundraising')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAddFinance('ወጪ')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{t('የበጀት ወጪ መዝግብ', 'Add Expense')}</span>
-                </button>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <FinanceLedgerExportBar
+                records={finances}
+                unitName="የልጆች አገልግሎት"
+                academicYear={currentYear}
+                filterLabel="ሁሉም (ገቢ እና ወጪ)"
+                ledgerTitle="የልጆች አገልግሎት — የገቢ እና የወጪ (በጀት) መዝገብ"
+              />
+              {canEdit && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openAddFinance('ገቢ')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('ገቢ / ገቢ ማሰባሰቢያ መዝግብ', 'Add Income / Fundraising')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAddFinance('ወጪ')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('የበጀት ወጪ መዝግብ', 'Add Expense')}</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="overflow-x-auto">

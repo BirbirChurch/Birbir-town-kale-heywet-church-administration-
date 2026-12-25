@@ -232,6 +232,7 @@ import {
   inferExpenseOrderTypeFromText,
   type PaymentFormExternalSeed
 } from './BibleSchoolPaymentFormPanel';
+import { FinanceLedgerExportBar } from './FinanceLedgerExportBar';
 import type { GovernanceConsoleSection } from './ConstitutionalExecutionConsole';
 import { computeDemographicSyncPreview } from '../utils/constitutionalEngine';
 import {
@@ -4017,6 +4018,20 @@ export const DepartmentWorkspacePage: React.FC<DepartmentWorkspacePageProps> = (
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <FinanceLedgerExportBar
+                records={filteredFinances}
+                unitName={getUnitLabel(unitId, unit.name)}
+                academicYear={currentYear}
+                filterLabel={
+                  financeTypeFilter === 'all'
+                    ? 'ሁሉም (ገቢ እና ወጪ)'
+                    : financeTypeFilter === 'ገቢ'
+                    ? 'ገቢ ብቻ'
+                    : 'ወጪ ብቻ'
+                }
+                searchQuery={financeSearch}
+                ledgerTitle={`${getUnitLabel(unitId, unit.name)} — የገቢ እና የወጪ መዝገብ`}
+              />
               <button
                 type="button"
                 onClick={() => handleOpenExpenseOrderForm()}
